@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "id": "qwen-image-21-turbo",
+  "name": "Qwen Image 2.1 Turbo (RTX 3070 8GB Optimized)",
+  "size_multiple": 32,
+  "description": "Optimized for 8GB VRAM GPUs with 28GB System RAM. Uses standalone Turbo diffusion weights for generation and multi-reference image editing with the fixed 8-step schedule and prefix KV cache.",
+  "model_url": "https://huggingface.co/abenzerps/Qwen-Image-2.1-Turbo-Quantized",
+  "slots": [
+    {
+      "id": "diffusion_model",
+      "required": true,
+      "label": "Qwen 2.1 Turbo Diffusion Model (Q5_K_M / Q4_K_M / INT8)"
+    },
+    {
+      "id": "llm",
+      "required": true,
+      "label": "Qwen 3 VL 8B Text Encoder (INT8 ConvRot)"
+    },
+    {
+      "id": "llm_vision",
+      "required": false,
+      "label": "Vision Projector (only for split GGUF text encoders)"
+    },
+    {
+      "id": "vae",
+      "required": false,
+      "label": "Qwen Image 2.1 64-Channel RGBA VAE"
+    },
+    {
+      "id": "tae",
+      "required": false,
+      "label": "TAEQI2.1 (Fast Tiny AutoEncoder)"
+    }
+  ],
+  "required_any": [
+    [
+      "vae",
+      "tae"
+    ]
+  ],
+  "models": {
+    "diffusion_model": "diffusion_models/qwen-image-2.1-turbo-Q5_K_M.gguf",
+    "llm": "text_encoders/Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+    "llm_vision": "text_encoders/mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
+    "vae": "vae/qwen_image_2.1_vae_bf16.safetensors"
+  },
+  "context": {
+    "model_args": "qwen_image_2_1_prefix_cache=true,qwen_image_2_1_prefix_cache_type=auto"
+  },
+  "defaults": {
+    "sampling_method": "euler",
+    "cfg_scale": 1.0,
+    "steps": 8,
+    "width": 1024,
+    "height": 1024,
+    "custom_sigmas": [
+      1.0,
+      0.978453,
+      0.95418,
+      0.926626,
+      0.89508,
+      0.845148,
+      0.704534,
+      0.414568,
+      0.0
+    ]
+  },
+  "features": [
+    "ref_images",
+    "img2img",
+    "mask_image",
+    "lora",
+    "vae_tiling",
+    "cache",
+    "cache_dit",
+    "preview"
+  ]
+}

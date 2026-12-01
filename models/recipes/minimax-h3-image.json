@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "id": "minimax-h3-image",
+  "name": "MiniMax H3 Image (INT8 ConvRot + Qwen3-VL-32B INT8 ConvRot)",
+  "size_multiple": 32,
+  "description": "Official 33B MiniMax-H3-Image Pruned DiT (INT8 ConvRot) with Official Qwen3-VL-32B INT8 ConvRot text encoder (embedded BF16 vision tower) and 2D ViT Image VAE. Hardware INT8 Tensor Core GEMM, distilled for 6-step PDD.",
+  "model_url": "https://huggingface.co/Comfy-Org/MiniMax-H3-Image",
+  "slots": [
+    {
+      "id": "diffusion_model",
+      "required": true,
+      "label": "MiniMax H3 Image Pruned DiT (INT8 ConvRot / W4A8 / GGUF)"
+    },
+    {
+      "id": "llm",
+      "required": true,
+      "label": "MiniMax-H3 Qwen3-VL-32B (INT8 ConvRot / GGUF)"
+    },
+    {
+      "id": "vae",
+      "required": true,
+      "label": "MiniMax H3 Image 2D ViT VAE FP16"
+    }
+  ],
+  "models": {
+    "diffusion_model": "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+    "llm": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+    "llm_vision": null,
+    "embeddings_connectors": null,
+    "vae": "vae/minimax_h3_image_vae_fp16.safetensors"
+  },
+  "defaults": {
+    "sampling_method": "euler",
+    "scheduler": "discrete",
+    "cfg_scale": 1.0,
+    "steps": 6,
+    "width": 1024,
+    "height": 1024,
+    "custom_sigmas": [
+      1.0,
+      0.9675236940383911,
+      0.8875485062599182,
+      0.75,
+      0.5327739119529724,
+      0.23200887441635132,
+      0.0
+    ]
+  },
+  "features": [
+    "ref_images",
+    "img2img",
+    "lora",
+    "vae_tiling",
+    "cache",
+    "preview"
+  ]
+}

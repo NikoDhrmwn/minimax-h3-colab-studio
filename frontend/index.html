@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>MINIMAX H3 // STUDIO</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            carbon: {
+              950: '#060709',
+              900: '#09090b',
+              850: '#0f1014',
+              800: '#14161b',
+              750: '#1a1d24',
+              700: '#242731',
+              600: '#323644',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body class="relative bg-carbon-900 text-zinc-200 min-h-screen flex flex-col antialiased selection:bg-zinc-200 selection:text-carbon-950 overflow-x-hidden">
+  <canvas id="webgl-bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- =====================================================================
+       TOP TELEMETRY & NAVIGATION HEADER
+       ===================================================================== -->
+  <header class="h-13 bg-carbon-850/95 backdrop-blur-md border-b border-white/[0.07] px-3 sm:px-5 py-2.5 flex items-center justify-between sticky top-0 z-50">
+    <!-- Brand Mark -->
+    <div class="flex items-center space-x-3">
+      <div class="w-8 h-8 rounded-md bg-zinc-100 text-carbon-950 flex items-center justify-center shadow-sm shrink-0">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+          <polyline points="2 17 12 22 22 17"></polyline>
+          <polyline points="2 12 12 17 22 12"></polyline>
+        </svg>
+      </div>
+      <div class="leading-none">
+        <div class="flex items-center space-x-2">
+          <span id="brand-title" class="font-semibold text-sm tracking-tight text-zinc-100">MINIMAX H3 IMAGE</span>
+          <span id="brand-badge" class="px-1.5 py-0.5 text-[10px] font-mono font-medium uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/25 rounded">PDD · INT8</span>
+        </div>
+        <p id="brand-subtitle" class="hidden sm:block text-[10px] text-zinc-500 font-mono mt-1">CUDA 12 · AUTO DETECTING GPU...</p>
+      </div>
+    </div>
+
+    <!-- Hardware Telemetry HUD (Desktop) -->
+    <div class="hidden lg:flex items-center space-x-4 bg-carbon-950 border border-white/[0.07] px-3.5 py-1.5 rounded-md font-mono text-[11px]">
+      <div class="flex items-center space-x-2" title="GPU VRAM Residency">
+        <span id="engine-led" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        <span class="text-zinc-500">VRAM</span>
+        <span id="vram-stat" class="font-medium text-zinc-200">-- / -- GB</span>
+      </div>
+      <div class="h-3 w-px bg-white/[0.08]"></div>
+      <div class="flex items-center space-x-1.5" title="GPU Core Temperature">
+        <span class="text-zinc-500">CORE</span>
+        <span id="gpu-temp-stat" class="font-medium text-zinc-200">--°C</span>
+      </div>
+      <div class="h-3 w-px bg-white/[0.08]"></div>
+      <div class="flex items-center space-x-1.5" title="Host System RAM">
+        <span class="text-zinc-500">HOST RAM</span>
+        <span id="ram-stat" class="font-medium text-zinc-200">-- / -- GB</span>
+      </div>
+    </div>
+
+    <!-- Header Action Controls -->
+    <div class="flex items-center space-x-1.5 sm:space-x-2">
+      <!-- LAN / Mobile QR Button -->
+      <button id="btn-open-mobile" type="button" class="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md bg-carbon-800 hover:bg-carbon-750 border border-white/[0.09] hover:border-white/[0.18] text-xs font-medium text-zinc-200 transition active:scale-[0.98]" title="Connect Phone over Wi-Fi">
+        <svg class="w-3.5 h-3.5 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+          <line x1="12" y1="18" x2="12.01" y2="18"></line>
+        </svg>
+        <span class="hidden sm:inline">LAN / Mobile</span>
+      </button>
+
+      <!-- Engine & Model Status Button -->
+      <button id="btn-open-models" type="button" class="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md bg-carbon-800 hover:bg-carbon-750 border border-white/[0.09] hover:border-white/[0.18] text-xs font-medium text-zinc-200 transition active:scale-[0.98]">
+        <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+          <rect x="9" y="9" width="6" height="6"></rect>
+          <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path>
+        </svg>
+        <span id="active-model-name" class="font-mono text-[11px] text-emerald-400 font-medium">Q5_K_M · Ready</span>
+      </button>
+
+      <!-- History Archive Button -->
+      <button id="btn-open-history" type="button" class="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md bg-carbon-800 hover:bg-carbon-750 border border-white/[0.09] hover:border-white/[0.18] text-xs font-medium text-zinc-200 transition active:scale-[0.98]" title="Generation Archive">
+        <svg class="w-3.5 h-3.5 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7"></rect>
+          <rect x="14" y="3" width="7" height="7"></rect>
+          <rect x="14" y="14" width="7" height="7"></rect>
+          <rect x="3" y="14" width="7" height="7"></rect>
+        </svg>
+        <span class="hidden sm:inline">Archive</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       MOBILE VIEW SWITCHER BAR (Visible on screens < 1024px)
+       ===================================================================== -->
+  <div class="lg:hidden bg-carbon-850 border-b border-white/[0.07] px-3 py-1.5 flex items-center gap-1.5 sticky top-[49px] z-40">
+    <button id="m-tab-controls" type="button" class="flex-1 py-2 px-3 rounded-md text-xs font-semibold text-carbon-950 bg-zinc-100 flex items-center justify-center space-x-1.5 transition">
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+        <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+        <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+        <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line>
+      </svg>
+      <span>Parameters</span>
+    </button>
+    <button id="m-tab-studio" type="button" class="flex-1 py-2 px-3 rounded-md text-xs font-medium text-zinc-400 bg-carbon-800 border border-white/[0.07] flex items-center justify-center space-x-1.5 transition">
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+        <circle cx="8.5" cy="8.5" r="1.5"></circle>
+        <polyline points="21 15 16 10 5 21"></polyline>
+      </svg>
+      <span>Viewport</span>
+      <span id="m-studio-badge" class="hidden w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+    </button>
+  </div>
+
+  <!-- =====================================================================
+       MAIN STUDIO WORKSPACE
+       ===================================================================== -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+
+    <!-- LEFT PARAMETER DOCK -->
+    <aside id="controls-panel" class="w-full lg:w-[440px] border-r border-white/[0.07] bg-carbon-850 flex flex-col lg:h-[calc(100vh-53px)] overflow-y-auto custom-scrollbar shrink-0">
+
+      <!-- PIPELINE MODE SELECTOR -->
+      <div class="p-3 border-b border-white/[0.07] bg-carbon-900/80 sticky top-0 z-20 backdrop-blur-md">
+        <div class="grid grid-cols-3 gap-1 p-1 bg-carbon-950 rounded-lg border border-white/[0.07] text-xs font-medium">
+          <button id="tab-t2i" type="button" class="mode-tab active py-2 rounded-md flex items-center justify-center space-x-1.5">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path>
+            </svg>
+            <span>Synthesize</span>
+          </button>
+          <button id="tab-ref-edit" type="button" class="mode-tab py-2 rounded-md flex items-center justify-center space-x-1.5">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <path d="M3 16l5-5 4 4 5-6 4 5"></path>
+            </svg>
+            <span>Ref Edit</span>
+          </button>
+          <button id="tab-inpaint" type="button" class="mode-tab py-2 rounded-md flex items-center justify-center space-x-1.5">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 19l7-7 3 3-7 7-3-3z"></path>
+              <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
+              <path d="M2 2l7.586 7.586"></path>
+            </svg>
+            <span>Inpaint</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- SCROLLABLE CONTROLS BODY -->
+      <div class="p-4 space-y-5 flex-1">
+
+        <!-- CONTEXTUAL MULTI-REFERENCE TRAY (Visible immediately in Ref Edit mode on BOTH Mobile & Desktop) -->
+        <div id="ref-images-section" class="hidden bg-carbon-900 border border-white/[0.09] rounded-lg p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center space-x-2">
+              <svg class="w-3.5 h-3.5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-200">Reference Inputs</span>
+            </div>
+            <div class="flex items-center space-x-1.5">
+              <button id="btn-swap-refs" type="button" class="hidden px-2 py-0.5 rounded bg-carbon-950 hover:bg-carbon-800 border border-white/[0.12] hover:border-zinc-300 text-[10px] font-mono text-zinc-200 flex items-center space-x-1 transition" title="Swap Picture 1 and Picture 2">
+                <svg class="w-3 h-3 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+                <span>Swap 1–2</span>
+              </button>
+              <button id="btn-clear-refs" type="button" class="hidden px-1.5 py-0.5 rounded bg-carbon-950 hover:bg-red-500/20 border border-white/[0.1] hover:border-red-500/40 text-[10px] font-mono text-zinc-400 hover:text-red-300 transition" title="Clear all reference images">
+                Clear
+              </button>
+              <select id="select-ref-max-dim" class="bg-carbon-950 border border-white/[0.09] rounded px-1.5 py-0.5 text-[10px] font-mono text-zinc-300 focus:outline-none" title="Reference image pixel budget (auto-snapped to 32px grid). Higher retains more detail; keep <=1536px for multi-ref on 8GB VRAM.">
+                <option value="768">Ref Cap: 768px (0.6 MP · Fast)</option>
+                <option value="1024">Ref Cap: 1024px (1.0 MP · Light)</option>
+                <option value="1280" selected>Ref Cap: 1280px (1.6 MP · 8GB Safe)</option>
+                <option value="1536">Ref Cap: 1536px (2.4 MP · High Detail)</option>
+                <option value="2048">Ref Cap: 2048px (4.2 MP · 1-Ref Max)</option>
+                <option value="0">Ref Cap: Off (Native · Caution &gt;2K)</option>
+              </select>
+              <span id="ref-count-label" class="text-[11px] font-mono text-zinc-400">0 / 10</span>
+            </div>
+          </div>
+          <p class="text-[11px] text-zinc-400 leading-relaxed">
+            Upload 1–10 images. Tap a badge (<code class="text-zinc-200">Picture 1</code>, <code class="text-zinc-200">Picture 2</code>) to reference it in your prompt.
+          </p>
+          <div id="ref-cards-grid" class="flex flex-wrap gap-2 items-center pt-1">
+            <label class="w-20 h-20 rounded-md border border-dashed border-white/[0.15] hover:border-zinc-300 bg-carbon-950 hover:bg-carbon-800 flex flex-col items-center justify-center cursor-pointer transition text-zinc-400 hover:text-zinc-100">
+              <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span class="text-[10px] font-mono uppercase">Add Ref</span>
+              <input id="ref-image-input" type="file" accept="image/*" multiple class="hidden">
+            </label>
+          </div>
+        </div>
+
+        <!-- MOBILE INPAINT SLOT (Automatically holds the Inpaint Canvas on screens < 1024px) -->
+        <div id="mobile-inpaint-slot" class="lg:hidden"></div>
+
+        <!-- SECTION 1: PROMPT COMPOSER -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label for="prompt-input" class="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400">Prompt</label>
+            <select id="preset-selector" class="bg-carbon-900 border border-white/[0.09] hover:border-white/[0.18] text-[11px] rounded px-2 py-1 text-zinc-300 focus:outline-none">
+              <option value="">Load Preset Template...</option>
+            </select>
+          </div>
+
+          <div class="relative">
+            <textarea id="prompt-input" rows="4" placeholder="Describe subject, composition, lighting, or edits (type @img1 or Picture 1 to reference loaded images)..." class="w-full bg-carbon-950 border border-white/[0.09] rounded-lg p-3 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-zinc-400 transition resize-none leading-relaxed"></textarea>
+            <div id="prompt-at-menu" class="hidden absolute left-2 right-2 bottom-2 z-30 bg-carbon-900/95 border border-amber-500/35 rounded-lg p-1.5 shadow-2xl backdrop-blur-md space-y-1">
+              <!-- Populated dynamically when typing @ -->
+            </div>
+          </div>
+
+          <!-- Token Quick-Insert Bar -->
+          <div class="flex flex-wrap gap-1.5 text-[11px] font-mono">
+            <button type="button" class="quick-chip px-2 py-1 rounded" data-insert="@img1">@img1</button>
+            <button type="button" class="quick-chip px-2 py-1 rounded" data-insert="@img2">@img2</button>
+            <button type="button" class="quick-chip px-2 py-1 rounded" data-insert="editorial studio photography, 8k">studio-8k</button>
+            <button type="button" class="quick-chip px-2 py-1 rounded" data-insert="natural sunlight, shallow depth of field">natural-light</button>
+            <button type="button" class="quick-chip px-2 py-1 rounded" data-insert="crisp vector typography">typography</button>
+          </div>
+
+          <!-- Negative Conditioning -->
+          <details id="neg-prompt-details" class="group border border-white/[0.07] rounded-lg bg-carbon-900/50">
+            <summary class="px-3 py-2 text-[11px] font-medium text-zinc-400 cursor-pointer flex items-center justify-between select-none">
+              <span>Negative Conditioning</span>
+              <svg class="w-3.5 h-3.5 text-zinc-500 group-open:rotate-180 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </summary>
+            <div class="p-3 pt-0 space-y-2 border-t border-white/[0.05] mt-1">
+              <textarea id="neg-prompt-input" rows="2" placeholder="lowres, blurry, artifacts, deformed, watermark..." class="w-full bg-carbon-950 border border-white/[0.08] rounded p-2 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-zinc-400 transition resize-none"></textarea>
+              <div id="cfg-warning-banner" class="hidden text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded p-2 flex items-center justify-between">
+                <span>CFG = 1.0 (Distilled). Raise CFG &gt; 1.0 to apply negative tokens.</span>
+                <button id="btn-fix-cfg" type="button" class="px-2 py-0.5 bg-amber-400/20 hover:bg-amber-400/30 rounded font-mono font-semibold text-amber-200 ml-2 shrink-0">Set 2.0</button>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="h-px bg-white/[0.06]"></div>
+
+        <!-- SECTION 2: GEOMETRY & ASPECT RATIO MATRIX (32px Locked) -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400">Dimensions (32px Grid)</label>
+            <span id="pixel-counter" class="text-[11px] font-mono text-zinc-300">1024 × 1024 · 1.05 MP</span>
+          </div>
+
+          <!-- Megapixel Tier Selector -->
+          <div id="tier-grid" class="grid grid-cols-4 gap-1 p-1 bg-carbon-950 rounded-lg border border-white/[0.07] text-[11px] font-mono text-center">
+            <button id="tier-1k" type="button" class="res-tier-btn active py-1.5 rounded">1K FAST</button>
+            <button id="tier-1.5k" type="button" class="res-tier-btn py-1.5 rounded">1.5K MID</button>
+            <button id="tier-2k" type="button" class="res-tier-btn py-1.5 rounded">2K PRO</button>
+            <button id="tier-4k" type="button" class="res-tier-btn hidden py-1.5 rounded text-amber-300">4K A100</button>
+            <button id="tier-custom" type="button" class="res-tier-btn py-1.5 rounded">CUSTOM</button>
+          </div>
+
+          <!-- Aspect Ratio Matrix -->
+          <div id="aspect-ratio-pills" class="grid grid-cols-4 gap-1.5 text-xs font-mono">
+            <button type="button" class="ar-btn active py-2 rounded" data-ar="1:1">1:1</button>
+            <button type="button" class="ar-btn py-2 rounded" data-ar="4:3">4:3</button>
+            <button type="button" class="ar-btn py-2 rounded" data-ar="3:4">3:4</button>
+            <button type="button" class="ar-btn py-2 rounded" data-ar="16:9">16:9</button>
+            <button type="button" class="ar-btn py-2 rounded" data-ar="9:16">9:16</button>
+            <button type="button" class="ar-btn py-2 rounded" data-ar="3:2">3:2</button>
+            <button type="button" class="ar-btn py-2 rounded" data-ar="2:3">2:3</button>
+            <button type="button" class="ar-btn py-2 rounded" data-ar="21:9">21:9</button>
+          </div>
+
+          <!-- Precision Sliders -->
+          <div class="space-y-2.5 bg-carbon-900/70 p-3 rounded-lg border border-white/[0.07]">
+            <div class="flex items-center space-x-3">
+              <span class="w-10 text-[11px] font-mono text-zinc-400">WIDTH</span>
+              <input id="slider-width" type="range" min="256" max="4096" step="32" value="1024" class="flex-1">
+              <input id="num-width" type="number" min="256" max="4096" step="32" value="1024" class="w-16 bg-carbon-950 border border-white/[0.09] rounded px-2 py-1 text-right font-mono text-xs text-zinc-100">
+            </div>
+            <div class="flex items-center space-x-3">
+              <span class="w-10 text-[11px] font-mono text-zinc-400">HEIGHT</span>
+              <input id="slider-height" type="range" min="256" max="4096" step="32" value="1024" class="flex-1">
+              <input id="num-height" type="number" min="256" max="4096" step="32" value="1024" class="w-16 bg-carbon-950 border border-white/[0.09] rounded px-2 py-1 text-right font-mono text-xs text-zinc-100">
+            </div>
+            <div class="flex items-center justify-between pt-1 border-t border-white/[0.05] text-[11px]">
+              <button id="btn-swap-dims" type="button" class="text-zinc-400 hover:text-zinc-100 flex items-center space-x-1.5 py-0.5 font-mono">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+                <span>Swap W/H</span>
+              </button>
+              <button id="btn-match-ref-dim" type="button" class="text-zinc-400 hover:text-zinc-100 flex items-center space-x-1 py-0.5 font-mono">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path></svg>
+                <span>Match Picture 1</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="h-px bg-white/[0.06]"></div>
+
+        <!-- SECTION 3: LORA ADAPTER STACK -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+              <label class="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400">LoRA Stack</label>
+              <span id="lora-count-badge" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-carbon-800 border border-white/[0.07] text-zinc-300">0</span>
+            </div>
+            <label for="lora-file-upload" class="cursor-pointer text-[11px] font-mono text-zinc-300 hover:text-white flex items-center space-x-1">
+              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+              <span>Import .safetensors</span>
+              <input id="lora-file-upload" type="file" accept=".safetensors,.gguf" class="hidden">
+            </label>
+          </div>
+
+          <div class="flex space-x-1.5">
+            <select id="lora-select" class="flex-1 bg-carbon-950 border border-white/[0.09] text-xs rounded-md px-2.5 py-2 text-zinc-300 focus:outline-none">
+              <option value="">Select adapter from models/loras...</option>
+            </select>
+            <button id="btn-add-lora" type="button" class="px-3 py-2 bg-carbon-750 hover:bg-carbon-700 border border-white/[0.1] text-zinc-100 rounded-md text-xs font-medium">Attach</button>
+          </div>
+
+          <div id="active-loras-list" class="space-y-1.5">
+            <p id="no-loras-placeholder" class="text-[11px] text-zinc-600 font-mono py-1">No adapters attached.</p>
+          </div>
+        </div>
+
+        <div class="h-px bg-white/[0.06]"></div>
+
+        <!-- SECTION 4: TURBO SAMPLING & SCHEDULE -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400">Solver &amp; Guidance</label>
+            <label class="flex items-center space-x-2 cursor-pointer text-xs" title="Keep checked to use the model's distilled sigma trajectory (8 steps for Qwen 2.1, 6 steps for MiniMax H3).">
+              <input id="check-turbo-lock" type="checkbox" checked class="w-3.5 h-3.5 rounded accent-zinc-100 bg-carbon-950 border-white/20">
+              <span id="turbo-lock-label" class="font-mono text-[11px] text-amber-400 font-medium">8-Step Turbo Sigmas</span>
+            </label>
+          </div>
+
+          <div id="turbo-locked-notice" class="bg-carbon-900 border border-white/[0.07] rounded-lg px-2.5 py-2 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+            <span id="solver-speed-summary">TURBO 9-PT SIGMAS · 1× PASS (FAST)</span>
+            <span id="solver-nfe-badge" class="text-emerald-400 font-semibold">8 NFE</span>
+          </div>
+
+          <!-- Always-Accessible Solver, Guidance & DiT Cache Controls -->
+          <div id="advanced-sampling-panel" class="space-y-2.5 bg-carbon-900/70 p-3 rounded-lg border border-white/[0.08]">
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label class="text-zinc-400 text-[10px] font-mono uppercase">Sampler</label>
+                <select id="select-sampler" class="w-full bg-carbon-950 border border-white/[0.09] rounded p-2 mt-1 font-mono text-zinc-200 text-[11px]">
+                  <optgroup label="1× Pass Fast Solvers (Recommended)">
+                    <option value="euler" selected>euler (Official Turbo)</option>
+                    <option value="lcm">lcm (MiniMax H3 Real Skin)</option>
+                    <option value="euler_a">euler_a (Ancestral)</option>
+                    <option value="dpm++2m">dpm++2m (Crisp 2nd-Order)</option>
+                    <option value="dpm++2mv2">dpm++2mv2</option>
+                    <option value="ipndm">ipndm (Fast Linear)</option>
+                    <option value="ddim_trailing">ddim_trailing</option>
+                    <option value="tcd">tcd</option>
+                    <option value="res_multistep">res_multistep</option>
+                    <option value="euler_cfg_pp">euler_cfg_pp (CFG++)</option>
+                    <option value="euler_a_cfg_pp">euler_a_cfg_pp (CFG++)</option>
+                  </optgroup>
+                  <optgroup label="2× Pass Solvers (2× Slower Per Step)">
+                    <option value="heun">heun (2× NFE)</option>
+                    <option value="dpm2">dpm2 (2× NFE)</option>
+                    <option value="dpm++2s_a">dpm++2s_a (2× NFE)</option>
+                    <option value="res_2s">res_2s (2× NFE)</option>
+                  </optgroup>
+                </select>
+              </div>
+              <div>
+                <label class="text-zinc-400 text-[10px] font-mono uppercase">Scheduler</label>
+                <select id="select-scheduler" class="w-full bg-carbon-950 border border-white/[0.09] rounded p-2 mt-1 font-mono text-zinc-200 text-[11px]">
+                  <option value="discrete" selected>discrete (Default)</option>
+                  <option value="simple">simple (MiniMax H3 Default)</option>
+                  <option value="sgm_uniform">sgm_uniform</option>
+                  <option value="beta">beta</option>
+                  <option value="karras">karras</option>
+                  <option value="exponential">exponential</option>
+                  <option value="smoothstep">smoothstep</option>
+                  <option value="kl_optimal">kl_optimal</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <label class="text-zinc-400 text-[10px] font-mono uppercase" title="Locked to 8 when 8-Step Turbo Sigmas is enabled">Steps</label>
+                <input id="input-steps" type="number" min="1" max="50" value="8" class="w-full bg-carbon-950 border border-white/[0.09] rounded p-1.5 mt-1 font-mono text-zinc-100">
+              </div>
+              <div>
+                <label class="text-amber-400/90 text-[10px] font-mono uppercase" title="Distilled Guidance Scale: Controls prompt adherence with ZERO speed penalty (1× pass per step)">Distilled CFG</label>
+                <input id="input-distilled-cfg" type="number" min="1.0" max="10.0" step="0.5" value="3.5" class="w-full bg-carbon-950 border border-white/[0.09] rounded p-1.5 mt-1 font-mono text-amber-300">
+              </div>
+              <div>
+                <label class="text-zinc-400 text-[10px] font-mono uppercase" title="True Classifier-Free Guidance: Keep at 1.0 for 1× speed. Raising > 1.0 runs a 2nd uncond pass + uncond Qwen3-VL encode.">True CFG</label>
+                <input id="input-cfg" type="number" min="1.0" max="10.0" step="0.1" value="1.0" class="w-full bg-carbon-950 border border-white/[0.09] rounded p-1.5 mt-1 font-mono text-zinc-100">
+              </div>
+            </div>
+
+            <!-- DiT Step Acceleration Cache -->
+            <div class="pt-1 border-t border-white/[0.05] space-y-1.5">
+              <div class="flex items-center justify-between text-[10px] font-mono">
+                <span class="text-zinc-400 uppercase">DiT Step Cache (Speedup)</span>
+                <select id="select-cache-mode" class="bg-carbon-950 border border-white/[0.09] rounded px-2 py-1 text-zinc-200 focus:outline-none">
+                  <option value="auto" selected>Auto (On when CFG &gt; 1 or Steps &gt; 8)</option>
+                  <option value="easycache">EasyCache (Fastest DiT Skip)</option>
+                  <option value="taylorseer">TaylorSeer (Feature Predictor)</option>
+                  <option value="dbcache">DBCache (Block Cache)</option>
+                  <option value="cache-dit">Cache-DiT</option>
+                  <option value="disabled">Disabled (Exact All Steps)</option>
+                </select>
+              </div>
+              <div id="cfg-speed-note" class="hidden text-[10px] font-mono text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded px-2 py-1.5 leading-relaxed">
+                True CFG &gt; 1.0 runs 2× DiT passes/step + uncond VLM encode. Use <strong class="text-amber-200">Distilled CFG (3.5–5.0)</strong> with True CFG = 1.0 for 3× faster steps.
+              </div>
+            </div>
+          </div>
+
+          <!-- Seed Control -->
+          <div class="flex items-center space-x-1.5 text-xs">
+            <span class="w-12 text-zinc-500 font-mono text-[11px]">SEED</span>
+            <input id="input-seed" type="number" value="-1" class="flex-1 bg-carbon-950 border border-white/[0.09] rounded-md px-2.5 py-2 font-mono text-zinc-100 text-xs">
+            <button id="btn-random-seed" type="button" class="px-2.5 py-2 bg-carbon-800 hover:bg-carbon-750 border border-white/[0.08] rounded-md text-zinc-300 hover:text-white" title="Random Seed (-1)">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1"></circle><circle cx="15.5" cy="8.5" r="1"></circle><circle cx="15.5" cy="15.5" r="1"></circle><circle cx="8.5" cy="15.5" r="1"></circle><circle cx="12" cy="12" r="1"></circle></svg>
+            </button>
+            <button id="btn-reuse-seed" type="button" class="px-2.5 py-2 bg-carbon-800 hover:bg-carbon-750 border border-white/[0.08] rounded-md text-zinc-300 hover:text-white" title="Reuse Last Seed">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- SECTION 5: HARDWARE & HIRES PIPELINE -->
+        <details open class="group border border-white/[0.07] rounded-lg bg-carbon-900/50">
+          <summary class="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400 cursor-pointer flex items-center justify-between select-none">
+            <span>Highres Upscale &amp; VRAM Pipeline</span>
+            <svg class="w-3.5 h-3.5 text-zinc-500 group-open:rotate-180 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </summary>
+          <div class="p-3 pt-2 space-y-3 text-xs border-t border-white/[0.05]">
+            <label class="flex items-center justify-between cursor-pointer">
+              <span class="text-zinc-300">Tiled 64-Ch RGBA VAE Decode</span>
+              <input id="check-vae-tiling" type="checkbox" checked class="w-3.5 h-3.5 rounded accent-zinc-100">
+            </label>
+
+            <div class="border-t border-white/[0.05] pt-2.5 space-y-2.5">
+              <label class="flex items-center justify-between cursor-pointer">
+                <div class="flex items-center space-x-2">
+                  <span class="text-zinc-200 font-medium">Highres Upscale / Refiner Pass</span>
+                </div>
+                <input id="check-hires" type="checkbox" class="w-3.5 h-3.5 rounded accent-zinc-100">
+              </label>
+
+              <div id="hires-options" class="hidden pt-2 space-y-3 text-[11px] font-mono bg-carbon-950/80 border border-white/[0.07] rounded-lg p-2.5">
+                <!-- Method Selection -->
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between">
+                    <span class="text-zinc-400 text-[10px] uppercase">Highres Method</span>
+                    <span id="hires-mode-badge" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">8GB VRAM SAFE</span>
+                  </div>
+                  <select id="hires-upscaler" class="w-full bg-carbon-900 border border-white/[0.1] rounded px-2 py-1.5 text-zinc-100 text-[11px] focus:outline-none">
+                    <optgroup label="Pure Latent 2nd-Pass DiT (No Mid-Pass Decode/Encode · Fastest)">
+                      <option value="Latent (bicubic antialiased)" selected>Latent (Bicubic Antialiased) + 2nd-Pass DiT</option>
+                      <option value="Latent (bicubic)">Latent (Bicubic) + 2nd-Pass DiT</option>
+                      <option value="Latent (antialiased)">Latent (Antialiased) + 2nd-Pass DiT</option>
+                      <option value="Latent (nearest-exact)">Latent (Nearest-Exact) + 2nd-Pass DiT</option>
+                      <option value="Latent">Latent (Bilinear) + 2nd-Pass DiT</option>
+                    </optgroup>
+                    <optgroup label="Pixel-Space 2nd-Pass DiT (VAE Decode → Upscale → VAE Encode → 2nd DiT)">
+                      <option value="RealESRGAN_x4plus">RealESRGAN 4x+ + 2nd-Pass DiT</option>
+                      <option value="Lanczos">Lanczos + 2nd-Pass DiT</option>
+                      <option value="Nearest">Nearest + 2nd-Pass DiT</option>
+                    </optgroup>
+                    <optgroup label="Post-Scale Only (After Final Decode · Skip 2nd DiT Pass)">
+                      <option value="post_esrgan">RealESRGAN 4x+ (Post-Decode Only)</option>
+                      <option value="post_lanczos_crisp">Lanczos 3-Tap + Edge Crispen (Post-Decode Only)</option>
+                      <option value="post_bicubic">Bicubic Smooth (Post-Decode Only)</option>
+                    </optgroup>
+                  </select>
+                </div>
+
+                <!-- Scale Factor Quick Pills + Continuous Slider -->
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-zinc-400 text-[10px] uppercase">Scale Factor</span>
+                    <span id="hires-target-dims" class="text-amber-400 text-[10px]">1024×1024 → 1536×1536</span>
+                  </div>
+                  <div class="grid grid-cols-7 gap-1 text-[10px]">
+                    <button type="button" class="hires-scale-btn py-1 rounded bg-carbon-900 border border-white/[0.08] text-zinc-400 hover:text-white" data-scale="1.25">1.25x</button>
+                    <button type="button" class="hires-scale-btn active py-1 rounded bg-zinc-100 text-carbon-950 font-semibold border border-white" data-scale="1.5">1.5x</button>
+                    <button type="button" class="hires-scale-btn py-1 rounded bg-carbon-900 border border-white/[0.08] text-zinc-400 hover:text-white" data-scale="1.75">1.75x</button>
+                    <button type="button" class="hires-scale-btn py-1 rounded bg-carbon-900 border border-white/[0.08] text-zinc-400 hover:text-white" data-scale="2.0">2.0x</button>
+                    <button type="button" class="hires-scale-btn py-1 rounded bg-carbon-900 border border-white/[0.08] text-zinc-400 hover:text-white" data-scale="2.5">2.5x</button>
+                    <button type="button" class="hires-scale-btn py-1 rounded bg-carbon-900 border border-white/[0.08] text-zinc-400 hover:text-white" data-scale="3.0">3.0x</button>
+                    <button type="button" class="hires-scale-btn py-1 rounded bg-carbon-900 border border-white/[0.08] text-zinc-400 hover:text-white" data-scale="4.0">4.0x</button>
+                  </div>
+                  <div class="flex items-center space-x-2 pt-0.5">
+                    <input id="hires-scale" type="range" min="1.1" max="4.0" step="0.05" value="1.5" class="flex-1">
+                    <input id="hires-scale-num" type="number" min="1.05" max="4.0" step="0.05" value="1.5" class="w-16 bg-carbon-900 border border-white/[0.09] rounded px-1.5 py-0.5 text-right text-zinc-100">
+                  </div>
+                </div>
+
+                <!-- Edge Micro-Crispen / Unsharp Mask -->
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between">
+                    <span class="text-zinc-400 text-[10px] uppercase">Detail Crispen (Unsharp)</span>
+                    <span id="hires-sharpen-val" class="text-zinc-200">0.35</span>
+                  </div>
+                  <input id="hires-sharpen" type="range" min="0.0" max="1.5" step="0.05" value="0.35" class="w-full">
+                </div>
+
+                <!-- 2nd-Pass DiT Refiner Parameters + Tile Size -->
+                <div id="hires-dit-subpanel" class="grid grid-cols-3 gap-2 pt-1.5 border-t border-white/[0.06]">
+                  <div>
+                    <label class="text-zinc-500 text-[9px] uppercase block">Denoise</label>
+                    <input id="hires-denoise" type="number" min="0.05" max="1.0" step="0.05" value="0.35" class="w-full bg-carbon-900 border border-white/[0.09] rounded px-1.5 py-1 mt-0.5 text-zinc-200">
+                  </div>
+                  <div>
+                    <label class="text-zinc-500 text-[9px] uppercase block">Refiner Steps</label>
+                    <input id="hires-steps" type="number" min="1" max="16" step="1" value="4" class="w-full bg-carbon-900 border border-white/[0.09] rounded px-1.5 py-1 mt-0.5 text-zinc-200">
+                  </div>
+                  <div>
+                    <label class="text-zinc-500 text-[9px] uppercase block">VRAM Tile</label>
+                    <select id="hires-tile-size" class="w-full bg-carbon-900 border border-white/[0.09] rounded px-1 py-1 mt-0.5 text-zinc-200">
+                      <option value="128" selected>128px</option>
+                      <option value="192">192px</option>
+                      <option value="256">256px</option>
+                      <option value="512">512px</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ADetailer (YOLOv8n Auto Face / Hand Refiner + Reference Identity Lock) -->
+            <div class="border-t border-white/[0.05] pt-2.5 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="flex items-center space-x-2 text-zinc-200 cursor-pointer font-medium shrink-0">
+                  <input id="check-adetailer" type="checkbox" class="w-3.5 h-3.5 rounded accent-zinc-100">
+                  <span>ADetailer Refiner</span>
+                </label>
+                <!-- Always-Visible Target Mode Selector (Face Only / Face + Hands / Hands Only / Person) -->
+                <select id="ad-detector" class="bg-carbon-950 border border-white/[0.12] rounded px-2 py-1 text-zinc-100 font-mono text-[11px] focus:outline-none">
+                  <option value="face_yolov8n" selected>Face Only (YOLOv8n)</option>
+                  <option value="face_and_hands">Face + Hands (2-Pass)</option>
+                  <option value="hand_yolov8n">Hands Only (YOLOv8n)</option>
+                  <option value="person_yolov8n">Person / Figure (YOLOv8n)</option>
+                </select>
+              </div>
+
+              <!-- Quick Target Pills (Always Visible so user can click Face Only / Hands Only / Both anytime) -->
+              <div class="grid grid-cols-4 gap-1 font-mono text-[10px]">
+                <button type="button" class="ad-target-btn active py-1 px-1.5 rounded bg-zinc-100 text-carbon-950 font-semibold border border-white transition" data-target="face_yolov8n">Face Only</button>
+                <button type="button" class="ad-target-btn py-1 px-1.5 rounded bg-carbon-950 border border-white/[0.08] text-zinc-400 hover:text-white transition" data-target="face_and_hands">Face+Hands</button>
+                <button type="button" class="ad-target-btn py-1 px-1.5 rounded bg-carbon-950 border border-white/[0.08] text-zinc-400 hover:text-white transition" data-target="hand_yolov8n">Hands Only</button>
+                <button type="button" class="ad-target-btn py-1 px-1.5 rounded bg-carbon-950 border border-white/[0.08] text-zinc-400 hover:text-white transition" data-target="person_yolov8n">Person</button>
+              </div>
+
+              <div id="adetailer-options" class="space-y-2.5 pl-2.5 border-l border-white/[0.1] hidden font-mono text-[11px] bg-carbon-950/80 p-2.5 rounded-lg border border-white/[0.07]">
+                <!-- Reference Image Identity Lock -->
+                <label class="flex items-center justify-between p-1.5 rounded bg-carbon-900/90 border border-white/[0.07] cursor-pointer">
+                  <div class="pr-2">
+                    <span class="text-zinc-200 text-[10px] block font-semibold">Lock Identity to Reference Images (Picture 1 / 2)</span>
+                    <span class="text-zinc-500 text-[9px] block">Passes loaded ref_images into each crop inpaint pass</span>
+                  </div>
+                  <input id="ad-use-refs" type="checkbox" checked class="w-3.5 h-3.5 rounded accent-zinc-100">
+                </label>
+
+                <!-- Core Inpaint Parameters -->
+                <div class="grid grid-cols-3 gap-2">
+                  <div>
+                    <label class="text-zinc-500 text-[9px] uppercase block">Denoise</label>
+                    <input id="ad-denoise" type="number" min="0.10" max="0.85" step="0.05" value="0.35" class="w-full bg-carbon-900 border border-white/[0.09] rounded px-1.5 py-1 mt-0.5 text-zinc-200">
+                  </div>
+                  <div>
+                    <label class="text-zinc-500 text-[9px] uppercase block">Confidence</label>
+                    <input id="ad-confidence" type="number" min="0.10" max="0.90" step="0.05" value="0.30" class="w-full bg-carbon-900 border border-white/[0.09] rounded px-1.5 py-1 mt-0.5 text-zinc-200">
+                  </div>
+                  <div>
+                    <label class="text-zinc-500 text-[9px] uppercase block">Crop Res</label>
+                    <select id="ad-inpaint-size" class="w-full bg-carbon-900 border border-white/[0.09] rounded px-1 py-1 mt-0.5 text-zinc-200">
+                      <option value="768" selected>768px</option>
+                      <option value="1024">1024px</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Mask Geometry & Top-K -->
+                <div class="grid grid-cols-3 gap-2">
+                  <div>
+                    <label class="text-zinc-500 text-[9px] uppercase block">Max Targets</label>
+                    <input id="ad-top-k" type="number" min="1" max="6" step="1" value="2" class="w-full bg-carbon-900 border border-white/[0.09] rounded px-1.5 py-1 mt-0.5 text-zinc-200">
+                  </div>
+                  <div>
+                    <label class="text-zinc-500 text-[9px] uppercase block">Mask Blur</label>
+                    <input id="ad-blur" type="number" min="0" max="64" step="2" value="12" class="w-full bg-carbon-900 border border-white/[0.09] rounded px-1.5 py-1 mt-0.5 text-zinc-200">
+                  </div>
+                  <div>
+                    <label class="text-zinc-500 text-[9px] uppercase block">Crop Pad</label>
+                    <input id="ad-padding" type="number" min="8" max="160" step="8" value="48" class="w-full bg-carbon-900 border border-white/[0.09] rounded px-1.5 py-1 mt-0.5 text-zinc-200">
+                  </div>
+                </div>
+
+                <!-- Optional Detail Prompt Override -->
+                <div>
+                  <label class="text-zinc-500 text-[9px] uppercase block mb-0.5">ADetailer Prompt Override (Optional)</label>
+                  <input id="ad-prompt" type="text" placeholder="Blank = inherit prompt + detail tokens..." class="w-full bg-carbon-900 border border-white/[0.09] rounded px-2 py-1 text-zinc-200 text-[11px] focus:outline-none">
+                </div>
+              </div>
+            </div>
+
+            <div class="border-t border-white/[0.05] pt-2.5 flex items-center justify-between text-zinc-400">
+              <span>Latent Step Preview</span>
+              <select id="select-preview-mode" class="bg-carbon-950 border border-white/[0.09] rounded px-2 py-1 text-zinc-200 font-mono text-[11px]">
+                <option value="proj" selected>proj (0 VRAM)</option>
+                <option value="vae">vae (full)</option>
+                <option value="none">disabled</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+      </div>
+
+      <!-- STICKY EXECUTE & BATCH BAR -->
+      <div class="p-3 sm:p-4 border-t border-white/[0.08] bg-carbon-900/95 sticky bottom-0 z-20 backdrop-blur-md space-y-2.5">
+        <!-- Batch Size & Queue Controls -->
+        <div class="flex items-center justify-between gap-2 text-[11px] font-mono">
+          <div class="flex items-center space-x-1.5">
+            <span class="text-zinc-500 uppercase text-[10px]">Batch</span>
+            <div class="flex items-center space-x-1">
+              <button type="button" class="batch-pill active px-2 py-1 rounded bg-zinc-100 text-carbon-950 font-semibold border border-white transition" data-batch="1">1×</button>
+              <button type="button" class="batch-pill px-2 py-1 rounded bg-carbon-950 border border-white/[0.08] text-zinc-400 hover:text-white transition" data-batch="2">2×</button>
+              <button type="button" class="batch-pill px-2 py-1 rounded bg-carbon-950 border border-white/[0.08] text-zinc-400 hover:text-white transition" data-batch="4">4×</button>
+              <button type="button" class="batch-pill px-2 py-1 rounded bg-carbon-950 border border-white/[0.08] text-zinc-400 hover:text-white transition" data-batch="8">8×</button>
+            </div>
+            <input id="input-batch-count" type="number" min="1" max="16" value="1" class="w-12 bg-carbon-950 border border-white/[0.09] rounded px-1.5 py-1 text-center text-zinc-100 text-[11px]" title="Number of seed variations per synthesis">
+          </div>
+          <button id="btn-clear-queue" type="button" class="hidden text-[10px] text-amber-300 hover:text-amber-200 underline underline-offset-2">
+            Clear Queue (<span id="queue-count-badge">0</span>)
+          </button>
+        </div>
+
+        <div id="batch-queue-bar" class="hidden bg-carbon-950 border border-amber-500/25 rounded-md px-2.5 py-1.5 flex items-center justify-between text-[10px] font-mono text-amber-300">
+          <span id="batch-queue-summary" class="truncate">Queued: 0 prompt(s) waiting</span>
+          <span class="text-zinc-500 shrink-0 ml-2">AUTO-RUN</span>
+        </div>
+
+        <div class="flex items-center space-x-2">
+          <button id="btn-generate" type="button" class="flex-1 py-3 px-4 rounded-lg bg-zinc-100 hover:bg-white text-carbon-950 font-semibold text-xs uppercase tracking-wider shadow-lg flex items-center justify-center space-x-2 transition active:scale-[0.99]">
+            <svg id="btn-gen-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span id="btn-gen-text">Execute Synthesis</span>
+            <span class="hidden sm:inline text-[10px] font-mono opacity-60 ml-1">[CTRL+ENTER]</span>
+          </button>
+          <button id="btn-queue-job" type="button" class="py-3 px-3 rounded-lg bg-carbon-800 hover:bg-carbon-750 border border-white/[0.12] text-zinc-100 font-mono text-xs font-semibold transition active:scale-[0.99] shrink-0" title="Add current prompt &amp; batch to sequential queue">
+            + Queue
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ===================================================================
+         CENTER STUDIO VIEWPORT & CANVAS STAGE
+         =================================================================== -->
+    <main id="studio-panel" class="relative z-10 hidden lg:flex flex-1 flex-col studio-grid-bg overflow-y-auto min-h-[calc(100vh-97px)] lg:min-h-[calc(100vh-53px)] pb-16 lg:pb-0">
+
+      <!-- DESKTOP INPAINT SLOT (Holds Inpaint Canvas on screens >= 1024px) -->
+      <div id="desktop-inpaint-slot">
+        <!-- INPAINTING MASK CANVAS MODULE -->
+        <div id="inpaint-canvas-section" class="border-b border-white/[0.08] bg-carbon-900/90 p-3 sm:p-4 hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="cursor-pointer px-2.5 py-1.5 rounded-md bg-zinc-100 hover:bg-white text-carbon-950 text-xs font-semibold flex items-center space-x-1.5 transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                <span>Load Base Image</span>
+                <input id="inpaint-upload-input" type="file" accept="image/*" class="hidden">
+              </label>
+              <div class="flex items-center space-x-2 bg-carbon-950 border border-white/[0.08] px-2.5 py-1 rounded-md text-xs">
+                <span class="text-zinc-500 font-mono text-[10px]">BRUSH</span>
+                <input id="inpaint-brush-size" type="range" min="5" max="150" value="40" class="w-20">
+                <span id="inpaint-brush-label" class="font-mono text-zinc-200 text-[11px] w-9 text-right">40px</span>
+              </div>
+              <button id="btn-inpaint-clear" type="button" class="px-2.5 py-1.5 text-xs font-mono rounded-md bg-carbon-800 hover:bg-carbon-750 border border-white/[0.08] text-zinc-300">Clear</button>
+              <button id="btn-inpaint-invert" type="button" class="px-2.5 py-1.5 text-xs font-mono rounded-md bg-carbon-800 hover:bg-carbon-750 border border-white/[0.08] text-zinc-300">Invert</button>
+            </div>
+            <div class="flex items-center space-x-2 text-xs font-mono">
+              <span class="text-zinc-500 text-[10px]">STRENGTH</span>
+              <input id="inpaint-strength" type="number" min="0.05" max="1.0" step="0.05" value="0.75" class="w-16 bg-carbon-950 border border-white/[0.09] rounded px-2 py-1 text-right text-zinc-100">
+            </div>
+          </div>
+
+          <div class="relative bg-carbon-950 rounded-lg overflow-hidden border border-white/[0.08] flex items-center justify-center min-h-[240px] sm:min-h-[320px] checkerboard">
+            <canvas id="inpaint-canvas" class="max-w-full max-h-[48vh] cursor-crosshair shadow-2xl hidden"></canvas>
+            <div id="inpaint-placeholder" class="text-center text-zinc-500 p-6">
+              <svg class="w-8 h-8 mx-auto mb-2 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path></svg>
+              <p class="text-xs font-medium text-zinc-300">Load an image to paint an inpaint region</p>
+              <p class="text-[11px] text-zinc-500 mt-1 font-mono">Supports mouse, stylus, and direct touch input</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MAIN OUTPUT STAGE -->
+      <div class="flex-1 p-4 sm:p-8 flex flex-col items-center justify-center relative min-h-[360px]">
+
+        <!-- ACTIVE JOB TELEMETRY CARD -->
+        <div id="gen-progress-card" class="hidden w-full max-w-lg bg-carbon-850/95 border border-white/[0.12] rounded-lg p-4 shadow-2xl backdrop-blur-md mb-5">
+          <div class="flex items-center justify-between mb-2.5">
+            <div class="flex items-center space-x-2.5">
+              <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+              <span id="progress-stage-label" class="text-xs font-mono font-medium text-zinc-200">Dispatching to CUDA...</span>
+            </div>
+            <div class="flex items-center space-x-3">
+              <span id="progress-time-label" class="text-xs font-mono text-zinc-400">0.0s</span>
+              <button id="btn-cancel-job" type="button" class="px-2 py-0.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-300 text-[11px] font-mono border border-red-500/30 transition">ABORT</button>
+            </div>
+          </div>
+          <div class="w-full bg-carbon-950 rounded-sm h-1.5 overflow-hidden border border-white/[0.05]">
+            <div id="progress-bar-fill" class="bg-amber-400 h-full w-0 transition-all duration-200"></div>
+          </div>
+        </div>
+
+        <!-- IMAGE FRAME -->
+        <div id="result-stage" class="relative max-w-full flex items-center justify-center">
+          <div id="image-wrapper" class="relative rounded-lg overflow-hidden border border-white/[0.09] shadow-2xl bg-carbon-950 flex items-center justify-center checkerboard max-w-full transition-all duration-300">
+            <img id="main-result-img" src="" alt="Generated Output" class="max-w-full max-h-[65vh] sm:max-h-[74vh] object-contain hidden select-none">
+
+            <!-- INDUSTRIAL PRECISION SYNTHESIS VIEWPORT OVERLAY -->
+            <div id="gen-stage-overlay" class="hidden absolute inset-0 z-20 pointer-events-none flex flex-col overflow-hidden bg-carbon-950">
+              <canvas id="gen-stage-canvas" class="w-full h-full block"></canvas>
+              <canvas id="gen-grain-canvas" class="hidden absolute inset-0 w-full h-full block"></canvas>
+              <div class="absolute inset-x-0 bottom-0 px-3.5 py-2 bg-carbon-950/85 backdrop-blur-md border-t border-white/[0.08] flex items-center justify-between text-[10px] font-mono">
+                <div class="flex items-center space-x-2 min-w-0">
+                  <span id="gen-overlay-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0 animate-pulse"></span>
+                  <span id="gen-overlay-stage" class="text-zinc-200 tracking-wider uppercase truncate">ENCODING PROMPT // TOKENS → EMBEDDINGS</span>
+                </div>
+                <span id="gen-overlay-pct" class="text-zinc-400 shrink-0 ml-2">0%</span>
+              </div>
+            </div>
+
+            <!-- Minimalist Technical Empty State -->
+            <div id="empty-state" class="px-10 py-14 sm:px-20 sm:py-20 text-center">
+              <div class="w-12 h-12 rounded-lg bg-carbon-850 border border-white/[0.08] flex items-center justify-center mx-auto mb-3 text-zinc-400">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                  <line x1="3" y1="9" x2="21" y2="9"></line>
+                  <line x1="9" y1="21" x2="9" y2="9"></line>
+                </svg>
+              </div>
+              <h3 class="text-xs font-mono uppercase tracking-widest text-zinc-300">Viewport Idle</h3>
+              <p class="text-xs text-zinc-500 max-w-xs mt-1.5 leading-relaxed">Configure prompt parameters and execute synthesis to render onto the 64-channel RGBA stage.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- BATCH CONTACT STRIP (Visible when batch_count > 1) -->
+        <div id="batch-strip" class="hidden mt-3 w-full max-w-2xl bg-carbon-850/95 border border-white/[0.1] rounded-lg p-2 space-y-2 shadow-xl">
+          <div class="flex items-center justify-between px-1 text-[10px] font-mono text-zinc-400">
+            <span id="batch-strip-label" class="uppercase tracking-wider text-zinc-200">Batch Output (0 images)</span>
+            <a id="btn-download-batch-zip" href="#" download="h3_batch.zip" class="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition">
+              Save All (.zip)
+            </a>
+          </div>
+          <div id="batch-thumbs-row" class="flex gap-2 overflow-x-auto pb-1 custom-scrollbar">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- POST-RENDER ACTION BAR -->
+        <div id="result-toolbar" class="mt-4 flex flex-wrap items-center justify-center gap-2 bg-carbon-850 border border-white/[0.1] p-1.5 rounded-lg shadow-xl hidden">
+          <a id="btn-download-img" href="#" download="qwen_2.1_turbo.png" class="px-3 py-1.5 rounded bg-zinc-100 hover:bg-white text-carbon-950 text-xs font-semibold flex items-center space-x-1.5 transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Save PNG</span>
+          </a>
+          <button id="btn-send-to-ref" type="button" class="px-3 py-1.5 rounded bg-carbon-800 hover:bg-carbon-750 border border-white/[0.08] text-zinc-200 text-xs font-medium flex items-center space-x-1.5 transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 16l5-5 4 4 5-6 4 5"></path></svg>
+            <span>Use as Picture 1</span>
+          </button>
+          <button id="btn-send-to-inpaint" type="button" class="px-3 py-1.5 rounded bg-carbon-800 hover:bg-carbon-750 border border-white/[0.08] text-zinc-200 text-xs font-medium flex items-center space-x-1.5 transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path></svg>
+            <span>Send to Inpaint</span>
+          </button>
+
+          <!-- Custom Post-Render Upscale Bar -->
+          <div class="flex items-center space-x-1 bg-carbon-950 border border-white/[0.09] rounded px-1.5 py-0.5">
+            <select id="post-upscale-method" class="bg-transparent text-[11px] font-mono text-zinc-200 focus:outline-none py-1 pr-1" title="Post-render upscale algorithm">
+              <option value="RealESRGAN_x4plus.pth" selected>RealESRGAN 4x+</option>
+              <option value="lanczos_crisp">Lanczos Crisp</option>
+              <option value="lanczos">Lanczos Pure</option>
+              <option value="bicubic">Bicubic Smooth</option>
+              <option value="nearest">Nearest Pixel</option>
+            </select>
+            <select id="post-upscale-scale" class="bg-carbon-850 border border-white/[0.08] rounded px-1.5 py-0.5 text-[11px] font-mono text-amber-400 focus:outline-none" title="Upscale factor">
+              <option value="1.25">1.25x</option>
+              <option value="1.5" selected>1.5x</option>
+              <option value="1.75">1.75x</option>
+              <option value="2.0">2.0x</option>
+              <option value="2.5">2.5x</option>
+              <option value="3.0">3.0x</option>
+              <option value="4.0">4.0x</option>
+            </select>
+            <button id="btn-fast-upscale" type="button" class="px-2.5 py-1 rounded bg-carbon-800 hover:bg-zinc-100 text-zinc-100 hover:text-carbon-950 border border-white/[0.1] text-xs font-semibold flex items-center space-x-1 transition">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+              <span>Upscale</span>
+            </button>
+          </div>
+
+          <!-- Custom Post-Render ADetailer Bar -->
+          <div class="flex items-center space-x-1 bg-carbon-950 border border-white/[0.09] rounded px-1.5 py-0.5">
+            <select id="post-ad-detector" class="bg-transparent text-[11px] font-mono text-zinc-200 focus:outline-none py-1 pr-1" title="ADetailer YOLOv8n target">
+              <option value="face_yolov8n" selected>Face YOLOv8n</option>
+              <option value="face_and_hands">Face + Hands</option>
+              <option value="hand_yolov8n">Hands YOLOv8n</option>
+              <option value="person_yolov8n">Person YOLOv8n</option>
+            </select>
+            <button id="btn-run-adetailer" type="button" class="px-2.5 py-1 rounded bg-carbon-800 hover:bg-zinc-100 text-zinc-100 hover:text-carbon-950 border border-white/[0.1] text-xs font-semibold flex items-center space-x-1 transition" title="Detect &amp; refine faces/hands (uses Picture 1 / 2 if loaded)">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><circle cx="12" cy="12" r="3"></circle><path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path></svg>
+              <span>ADetailer</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- MOBILE RETURN TO PARAMETERS BUTTON -->
+        <div class="lg:hidden mt-6">
+          <button id="m-btn-back-controls" type="button" class="px-4 py-2 rounded-md bg-carbon-850 border border-white/[0.12] text-xs font-medium text-zinc-200 shadow-lg flex items-center space-x-2">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+            <span>Return to Parameters</span>
+          </button>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 1: LAN / MOBILE WI-FI QR ACCESS
+       ===================================================================== -->
+  <div id="mobile-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-carbon-850 border border-white/[0.12] rounded-xl w-full max-w-sm overflow-hidden shadow-2xl flex flex-col p-5">
+      <div class="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+        <div class="flex items-center space-x-2">
+          <svg class="w-4 h-4 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+          <h3 class="font-semibold text-xs uppercase tracking-wider text-zinc-100">LAN / Mobile Access</h3>
+        </div>
+        <button id="btn-close-mobile" type="button" class="text-zinc-400 hover:text-white p-1">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="py-5 flex flex-col items-center text-center">
+        <div class="p-3 bg-white rounded-lg shadow-xl mb-3">
+          <img id="mobile-qr-img" src="" alt="LAN QR Code" class="w-44 h-44 block">
+        </div>
+        <p class="text-xs text-zinc-200 font-medium">Scan QR code with your phone camera</p>
+        <p class="text-[11px] text-zinc-500 mt-0.5">Phone must be connected to the same Wi-Fi network.</p>
+        <div class="w-full mt-4 p-2 bg-carbon-950 border border-white/[0.09] rounded-md flex items-center justify-between text-xs font-mono">
+          <span id="mobile-url-text" class="text-amber-400 truncate select-all px-1">http://...</span>
+          <button id="btn-copy-mobile-url" type="button" class="px-2.5 py-1 bg-carbon-800 hover:bg-carbon-750 border border-white/[0.08] rounded text-zinc-200 text-[11px] ml-2 shrink-0">Copy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 2: MODEL SUITE & CUDA ENGINE CONSOLE
+       ===================================================================== -->
+  <div id="models-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 hidden">
+    <div class="bg-carbon-850 border border-white/[0.12] rounded-xl w-full max-w-3xl overflow-hidden shadow-2xl flex flex-col max-h-[88vh]">
+      <div class="p-4 border-b border-white/[0.08] flex items-center justify-between">
+        <div>
+          <h2 class="font-semibold text-sm uppercase tracking-wider text-zinc-100">Quantization Suite &amp; CUDA Engine</h2>
+          <p id="models-modal-subtitle" class="text-[11px] font-mono text-zinc-400 mt-0.5">Dynamic VRAM/RAM Residency &amp; H3 / Qwen Variant Switcher</p>
+        </div>
+        <button id="btn-close-models" type="button" class="text-zinc-400 hover:text-white p-1">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4 flex-1 custom-scrollbar">
+        <div id="model-download-banner" class="hidden bg-carbon-950 border border-amber-500/30 rounded-lg p-3 space-y-1.5 text-xs font-mono">
+          <div class="flex items-center justify-between">
+            <span id="model-download-name" class="text-amber-300 truncate">Downloading...</span>
+            <span id="model-download-stats" class="text-zinc-400 shrink-0 ml-2">0%</span>
+          </div>
+          <div class="w-full h-1.5 bg-carbon-800 rounded-full overflow-hidden">
+            <div id="model-download-fill" class="h-full bg-amber-400 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span id="bundles-section-label" class="text-[11px] font-mono uppercase tracking-wider text-zinc-400">Active Model Architecture &amp; Quantization Variant</span>
+          </div>
+          <div id="engine-bundles-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <!-- Populated dynamically via /api/models/catalog -->
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-400">Quantization &amp; Component Files</span>
+          <div id="models-catalog-list" class="space-y-2">
+            <!-- Populated dynamically via /api/models/catalog -->
+          </div>
+        </div>
+
+        <!-- Live Native Engine Console Log -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-400">sd-server.exe Telemetry Log</span>
+            <button id="btn-refresh-logs" type="button" class="text-[11px] font-mono text-zinc-400 hover:text-white">Refresh</button>
+          </div>
+          <pre id="engine-logs-box" class="bg-carbon-950 border border-white/[0.08] rounded-lg p-3 text-[11px] font-mono text-zinc-400 max-h-40 overflow-y-auto custom-scrollbar whitespace-pre-wrap">Querying engine logs...</pre>
+        </div>
+      </div>
+
+      <div class="p-4 border-t border-white/[0.08] bg-carbon-900 flex flex-wrap items-center justify-between gap-2">
+        <button id="btn-toggle-engine" type="button" class="px-3 py-2 bg-carbon-800 hover:bg-carbon-750 border border-white/[0.1] text-zinc-300 text-xs font-mono rounded-md transition">
+          Restart CUDA Engine
+        </button>
+        <button id="btn-load-active-recipe" type="button" class="px-4 py-2 bg-zinc-100 hover:bg-white text-carbon-950 text-xs font-semibold rounded-md transition">
+          Verify / Reload Active Bundle
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 3: GENERATION ARCHIVE (SQLITE HISTORY)
+       ===================================================================== -->
+  <div id="history-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 hidden">
+    <div class="bg-carbon-850 border border-white/[0.12] rounded-xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col max-h-[88vh]">
+      <div class="p-4 border-b border-white/[0.08] flex items-center justify-between">
+        <h2 class="font-semibold text-sm uppercase tracking-wider text-zinc-100">Generation Archive</h2>
+        <button id="btn-close-history" type="button" class="text-zinc-400 hover:text-white p-1">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="p-4 overflow-y-auto flex-1 custom-scrollbar">
+        <div id="history-gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="webgl-bg.js?v=3"></script>
+  <script src="viewport-fx.js?v=3"></script>
+  <script src="app.js?v=22"></script>
+</body>
+</html>

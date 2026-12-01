@@ -1,0 +1,112 @@
+diff --git a/examples/server/async_jobs.cpp b/examples/server/async_jobs.cpp
+index c3eead3..ae1b04c 100644
+--- a/examples/server/async_jobs.cpp
++++ b/examples/server/async_jobs.cpp
+@@ -54,19 +54,17 @@ public:
+     }
+ };
+ 
+-static void preview_callback(int step, int frame_count, const sd_tensor_t* const* tensors, bool is_noisy, void* data) {
++static void store_preview_frame(const sd_preview_info_t& info, int step, int frame_count, const sd_tensor_t* const* tensors, void* data) {
+     std::vector<SDImage> views;
+     for (int i = 0; i < frame_count; ++i)
+         views.push_back(tensor_image_view(tensors[i]));
+     SDImage* frames = views.data();
+-    (void)is_noisy;
+     if (frame_count <= 0 || frames == nullptr || frames[0].data == nullptr) {
+         return;
+     }
+ 
+-    AsyncGenerationJob* job      = static_cast<AsyncGenerationJob*>(data);
+-    const SDImage& frame         = frames[0];
+-    const sd_preview_info_t info = sd_get_preview_info();
++    AsyncGenerationJob* job = static_cast<AsyncGenerationJob*>(data);
++    const SDImage& frame    = frames[0];
+ 
+     auto image_bytes = encode_image_to_vector(EncodedImageFormat::PNG,
+                                               frame.data,
+@@ -87,6 +85,17 @@ static void preview_callback(int step, int frame_count, const sd_tensor_t* const
+     job->preview_total_steps = info.total_steps;
+ }
+ 
++static void preview_callback(int step, int frame_count, const sd_tensor_t* const* tensors, bool is_noisy, void* data) {
++    (void)is_noisy;
++    store_preview_frame(sd_get_preview_info(), step, frame_count, tensors, data);
++}
++
++static void dgl_preview_callback(const sd_preview_info_t* info, int step, int frame_count, const sd_tensor_t* const* tensors, bool is_noisy, void* data) {
++    (void)is_noisy;
++    const sd_preview_info_t fallback{};
++    store_preview_frame(info ? *info : fallback, step, frame_count, tensors, data);
++}
++
+ static void clear_preview_callback() {
+     sd_set_preview_callback(nullptr, "none", 1, false, false, nullptr);
+ }
+@@ -161,13 +170,19 @@ class DglJobProgressGuard {
+ 
+ public:
+     DglJobProgressGuard(sd_dgl_ctx_t* ctx, AsyncGenerationJob& job) : ctx_(ctx) {
+-        if (sd_dgl_ctx_set_progress_callback(ctx_, job_progress_callback, &job) != SD_STATUS_OK)
++        if (sd_dgl_ctx_set_preview_callback(ctx_, dgl_preview_callback, "proj", 1, true, false, &job) != SD_STATUS_OK)
+             throw std::runtime_error(sd_dgl_error());
++        if (sd_dgl_ctx_set_progress_callback(ctx_, job_progress_callback, &job) != SD_STATUS_OK) {
++            sd_dgl_ctx_set_preview_callback(ctx_, nullptr, "none", 1, false, false, nullptr);
++            throw std::runtime_error(sd_dgl_error());
++        }
+     }
+ 
+     ~DglJobProgressGuard() {
+         if (sd_dgl_ctx_set_progress_callback(ctx_, nullptr, nullptr) != SD_STATUS_OK)
+             LOG_WARN("could not clear DGL job progress callback: %s", sd_dgl_error());
++        if (sd_dgl_ctx_set_preview_callback(ctx_, nullptr, "none", 1, false, false, nullptr) != SD_STATUS_OK)
++            LOG_WARN("could not clear DGL job preview callback: %s", sd_dgl_error());
+     }
+ 
+     DglJobProgressGuard(const DglJobProgressGuard&)            = delete;
+diff --git a/examples/server/main.cpp b/examples/server/main.cpp
+index 432d0cd..f954495 100644
+--- a/examples/server/main.cpp
++++ b/examples/server/main.cpp
+@@ -106,6 +106,10 @@ int main(int argc, const char** argv) {
+         configure_server_file_access(models, svr_params, ctx_params);
+         if (!sd_dgl_ctx_set(sd_ctx_get_dgl_ctx(models.context.get()), "console_progress", "on"))
+             throw std::runtime_error(sd_dgl_error());
++        if (!svr_params.max_ram.empty()) {
++            if (!sd_dgl_ctx_set(sd_ctx_get_dgl_ctx(models.context.get()), "max_ram", svr_params.max_ram.c_str()))
++                throw std::runtime_error(sd_dgl_error());
++        }
+     } catch (const std::exception& error) {
+         LOG_ERROR("Context setup failed: %s", error.what());
+         return 1;
+diff --git a/examples/server/runtime.cpp b/examples/server/runtime.cpp
+index 6853acd..17847d6 100644
+--- a/examples/server/runtime.cpp
++++ b/examples/server/runtime.cpp
+@@ -341,6 +341,14 @@ ArgOptions SDSvrParams::get_options() {
+          [this](int argc, const char** argv, int index) {
+              return parse_weight_ttl(argc, argv, index, weight_residency_ttl);
+          }},
++        {"", "--max-ram",
++         "limit DGL context weight residency in RAM in GiB (0 = unlimited)",
++         [this](int argc, const char** argv, int index) {
++             if (++index >= argc || argv[index][0] == '\0')
++                 return -1;
++             max_ram = argv_to_utf8(index, argv);
++             return 1;
++         }},
+         {"", "--model-dir", "model root; repeat to search multiple directories (default: models)",
+          [this](int argc, const char** argv, int index) {
+              if (++index >= argc || argv[index][0] == '\0')
+diff --git a/examples/server/runtime.h b/examples/server/runtime.h
+index 7989104..9aeadb0 100644
+--- a/examples/server/runtime.h
++++ b/examples/server/runtime.h
+@@ -26,6 +26,7 @@ struct SDSvrParams {
+     int completed_ttl_seconds = 600;
+     int weight_staging_ttl    = -1;
+     int weight_residency_ttl  = -1;
++    std::string max_ram;
+     std::string serve_html_path;
+     std::string dgl_dir = "dgl";
+     bool media_view = true;

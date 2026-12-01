@@ -1,0 +1,422 @@
+"""
+MiniMax-H3-Image & Qwen-Image 2.1 Colab Studio Launcher
+=======================================================
+Single-cell Google Colab (A100 40GB / L4 / T4) launcher for our custom
+Carbon/Zinc/Amber/Emerald Studio UI + patched stable-diffusion.cpp `sd-server`.
+
+Usage in a Colab cell:
+    !git clone https://github.com/NikoDhrmwn/minimax-h3-colab-studio.git /content/studio
+    %cd /content/studio
+    !python colab_launcher.py
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+# ==============================================================================
+# USER CONFIGURATION (Edit or override via environment variables)
+# ==============================================================================
+USE_DRIVE: bool = os.getenv("USE_DRIVE", "0").strip().lower() in ("1", "true", "yes")
+DRIVE_ROOT: str = os.getenv("DRIVE_ROOT", "/content/drive/MyDrive/MiniMax_H3_Studio")
+
+# MiniMax-H3 DiT Variant: "INT8_CONVROT" (Default A100 fastest), "BF16", "Q8_0", "UD_Q6_K_XL", "W4A8"
+H3_VARIANT: str = os.getenv("H3_VARIANT", "INT8_CONVROT").strip().upper()
+# MiniMax-H3 32B Text Encoder: "INT8_CONVROT" (25.28 GiB, Default) or "Q4_K_M" (16.97 GiB)
+TE_VARIANT: str = os.getenv("TE_VARIANT", "INT8_CONVROT").strip().upper()
+
+INCLUDE_QWEN_21: bool = os.getenv("INCLUDE_QWEN_21", "0").strip().lower() in ("1", "true", "yes")
+DOWNLOAD_ADETAILER_UPSCALER: bool = os.getenv("DOWNLOAD_EXTRAS", "1").strip().lower() in ("1", "true", "yes")
+
+# Tunnel Provider: "cloudflared" (zero-config) or "ngrok"
+TUNNEL_PROVIDER: str = os.getenv("TUNNEL_PROVIDER", "cloudflared").strip().lower()
+NGROK_AUTHTOKEN: str = os.getenv("NGROK_AUTHTOKEN", "").strip()
+PORT: int = int(os.getenv("PORT", "8000"))
+
+SDCPP_REPO: str = "https://github.com/leejet/stable-diffusion.cpp.git"
+SDCPP_COMMIT: str = "3d0df00"
+
+REPO_ROOT = Path(__file__).resolve().parent
+MODELS_DIR = REPO_ROOT / "models"
+BIN_DIR = REPO_ROOT / "bin"
+PATCH_PATH = REPO_ROOT / "engine" / "sdcpp_3d0df00_studio.patch"
+# ==============================================================================
+
+VARIANT_MAP = {
+    "INT8_CONVROT": (
+        "minimax-h3-image",
+        "Comfy-Org/MiniMax-H3-Image",
+        "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+        "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+    ),
+    "BF16": (
+        "minimax-h3-bf16",
+        "Comfy-Org/MiniMax-H3-Image",
+        "diffusion_models/minimax_h3_image_pruned_bf16.safetensors",
+        "diffusion_models/minimax_h3_image_pruned_bf16.safetensors",
+    ),
+    "Q8_0": (
+        "minimax-h3-q8",
+        "Hearthscale/MiniMax-H3-Image-GGUF",
+        "minimax_h3_image_pruned-Q8_0.gguf",
+        "diffusion_models/minimax_h3_image_pruned-Q8_0.gguf",
+    ),
+    "UD_Q6_K_XL": (
+        "minimax-h3-q6",
+        "unsloth/MiniMax-H3-Image-GGUF",
+        "minimax_h3_image_pruned-UD-Q6_K_XL.gguf",
+        "diffusion_models/minimax_h3_image_pruned-UD-Q6_K_XL.gguf",
+    ),
+    "W4A8": (
+        "minimax-h3-w4a8",
+        "Comfy-Org/MiniMax-H3-Image",
+        "diffusion_models/minimax_h3_image_pruned_w4a8.safetensors",
+        "diffusion_models/minimax_h3_image_pruned_w4a8.safetensors",
+    ),
+}
+
+TE_MAP = {
+    "INT8_CONVROT": (
+        "Comfy-Org/MiniMax-H3-Image",
+        "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+    ),
+    "Q4_K_M": (
+        "leejet/MiniMax-H3-GGUF",
+        "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+        "text_encoders/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+    ),
+}
+
+
+def run(cmd: list[str] | str, check: bool = True, cwd: Path | None = None, env: dict | None = None) -> int:
+    shell = isinstance(cmd, str)
+    print(f"[run] {cmd if shell else ' '.join(cmd)}")
+    proc = subprocess.run(cmd, shell=shell, cwd=str(cwd or REPO_ROOT), env=env)
+    if check and proc.returncode != 0:
+        raise RuntimeError(f"Command failed ({proc.returncode}): {cmd}")
+    return proc.returncode
+
+
+def detect_cuda_arch() -> str:
+    """Detect NVIDIA GPU compute capability for targeted nvcc compilation."""
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=name,compute_cap,memory.total", "--format=csv,noheader"],
+            text=True,
+        ).strip()
+        print(f"[gpu] Detected: {out}")
+        first_line = out.splitlines()[0]
+        parts = [p.strip() for p in first_line.split(",")]
+        if len(parts) >= 2:
+            cap = parts[1].replace(".", "")
+            if cap.isdigit():
+                return cap
+    except Exception as exc:
+        print(f"[gpu] nvidia-smi detection fallback ({exc}); defaulting CUDA arch to 80 (A100)")
+    return "80"
+
+
+def setup_drive_if_enabled() -> None:
+    if not USE_DRIVE:
+        return
+    drive_mount = Path("/content/drive")
+    if not (drive_mount / "MyDrive").exists():
+        try:
+            from google.colab import drive  # type: ignore
+
+            print("[drive] Mounting Google Drive...")
+            drive.mount(str(drive_mount))
+        except Exception as exc:
+            print(f"[drive] Could not mount Google Drive ({exc}). Continuing without Drive sync.")
+            return
+
+    os.environ["USE_DRIVE"] = "1"
+    os.environ["DRIVE_ROOT"] = DRIVE_ROOT
+    drive_path = Path(DRIVE_ROOT)
+    (drive_path / "models").mkdir(parents=True, exist_ok=True)
+    (drive_path / "outputs").mkdir(parents=True, exist_ok=True)
+    (drive_path / "bin").mkdir(parents=True, exist_ok=True)
+    print(f"[drive] Enabled at {DRIVE_ROOT}")
+
+
+def install_python_deps() -> None:
+    print("[deps] Installing Python dependencies...")
+    uv_bin = shutil.which("uv")
+    if uv_bin:
+        run([uv_bin, "pip", "install", "--system", "-q", "-r", str(REPO_ROOT / "requirements.txt")])
+    else:
+        run([sys.executable, "-m", "pip", "install", "-q", "-r", str(REPO_ROOT / "requirements.txt")])
+
+
+def build_or_restore_sd_server() -> Path:
+    BIN_DIR.mkdir(parents=True, exist_ok=True)
+    target_bin = BIN_DIR / ("sd-server.exe" if os.name == "nt" else "sd-server")
+    drive_bin = Path(DRIVE_ROOT) / "bin" / "sd-server"
+
+    if target_bin.exists():
+        print(f"[engine] Found existing binary: {target_bin}")
+        return target_bin
+
+    if USE_DRIVE and drive_bin.exists():
+        print(f"[engine] Restoring cached sd-server from Drive: {drive_bin}")
+        shutil.copy2(drive_bin, target_bin)
+        os.chmod(target_bin, 0o755)
+        return target_bin
+
+    cuda_arch = detect_cuda_arch()
+    src_dir = Path("/tmp/sdcpp_src")
+    build_dir = Path("/tmp/sdcpp_build")
+
+    if src_dir.exists():
+        shutil.rmtree(src_dir, ignore_errors=True)
+    if build_dir.exists():
+        shutil.rmtree(build_dir, ignore_errors=True)
+
+    print(f"[engine] Cloning stable-diffusion.cpp @ {SDCPP_COMMIT}...")
+    run(["git", "clone", "--recursive", SDCPP_REPO, str(src_dir)])
+    run(["git", "checkout", SDCPP_COMMIT], cwd=src_dir)
+    run(["git", "submodule", "update", "--init", "--recursive"], cwd=src_dir)
+
+    if PATCH_PATH.exists():
+        print(f"[engine] Applying studio patch {PATCH_PATH.name}...")
+        run(["git", "apply", "--whitespace=nowarn", str(PATCH_PATH)], cwd=src_dir)
+    else:
+        print(f"[engine] Warning: patch not found at {PATCH_PATH}, building unpatched.")
+
+    print(f"[engine] Compiling sd-server with CUDA arch {cuda_arch} (takes ~3-5 min)...")
+    run(
+        [
+            "cmake",
+            "-B",
+            str(build_dir),
+            "-S",
+            str(src_dir),
+            "-G",
+            "Ninja" if shutil.which("ninja") else "Unix Makefiles",
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DSD_CUDA=ON",
+            f"-DCMAKE_CUDA_ARCHITECTURES={cuda_arch}",
+            "-DSD_BUILD_SERVER=ON",
+            "-DSD_BUILD_EXAMPLES=ON",
+        ]
+    )
+    jobs = str(max(2, (os.cpu_count() or 4)))
+    run(["cmake", "--build", str(build_dir), "--target", "sd-server", "-j", jobs])
+
+    built_candidates = [
+        build_dir / "bin" / "sd-server",
+        build_dir / "sd-server",
+    ]
+    built_bin = next((p for p in built_candidates if p.exists()), None)
+    if not built_bin:
+        raise FileNotFoundError(f"sd-server binary not found after CMake build in {build_dir}")
+
+    shutil.copy2(built_bin, target_bin)
+    os.chmod(target_bin, 0o755)
+
+    if USE_DRIVE and Path(DRIVE_ROOT).exists():
+        drive_bin.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(target_bin, drive_bin)
+        print(f"[engine] Cached sd-server to Drive: {drive_bin}")
+
+    return target_bin
+
+
+def hf_download(repo_id: str, repo_path: str, local_rel: str) -> Path:
+    dest = MODELS_DIR / local_rel
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists() and dest.stat().st_size > 1024:
+        print(f"[models] Cached: {local_rel}")
+        return dest
+
+    if USE_DRIVE:
+        drive_file = Path(DRIVE_ROOT) / "models" / local_rel
+        if drive_file.exists() and drive_file.stat().st_size > 1024:
+            print(f"[models] Linking from Drive: {local_rel}")
+            if not dest.exists():
+                dest.symlink_to(drive_file)
+            return dest
+
+    os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
+    from huggingface_hub import hf_hub_download
+
+    print(f"[models] Downloading {repo_id}/{repo_path} -> {local_rel} ...")
+    downloaded = Path(
+        hf_hub_download(
+            repo_id=repo_id,
+            filename=repo_path,
+            local_dir=str(MODELS_DIR / "_hf_cache"),
+        )
+    )
+    if downloaded.resolve() != dest.resolve():
+        shutil.move(str(downloaded), str(dest))
+    return dest
+
+
+def download_selected_models() -> str:
+    variant = VARIANT_MAP.get(H3_VARIANT, VARIANT_MAP["INT8_CONVROT"])
+    bundle_id, dit_repo, dit_path, dit_local = variant
+    te_repo, te_path, te_local = TE_MAP.get(TE_VARIANT, TE_MAP["INT8_CONVROT"])
+
+    hf_download(dit_repo, dit_path, dit_local)
+    hf_download(te_repo, te_path, te_local)
+    hf_download(
+        "Comfy-Org/MiniMax-H3-Image",
+        "vae/minimax_h3_image_vae_fp16.safetensors",
+        "vae/minimax_h3_image_vae_fp16.safetensors",
+    )
+
+    if INCLUDE_QWEN_21:
+        hf_download(
+            "unsloth/Qwen-Image-2.1-GGUF",
+            "qwen-image-2.1-turbo-Q5_K_M.gguf",
+            "diffusion_models/qwen-image-2.1-turbo-Q5_K_M.gguf",
+        )
+        hf_download(
+            "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+            "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+            "text_encoders/Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+        )
+        hf_download(
+            "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+            "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
+            "text_encoders/mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
+        )
+        hf_download(
+            "Comfy-Org/Qwen-Image_ComfyUI",
+            "split_files/vae/qwen_image_vae.safetensors",
+            "vae/qwen_image_21_vae_fp16.safetensors",
+        )
+
+    if DOWNLOAD_ADETAILER_UPSCALER:
+        hf_download(
+            "uwg/upscaler",
+            "ESRGAN/RealESRGAN_x4plus.pth",
+            "upscale_models/RealESRGAN_x4plus.pth",
+        )
+        hf_download(
+            "Bingsu/adetailer",
+            "face_yolov8n.pt",
+            "adetailer/face_yolov8n.pt",
+        )
+        hf_download(
+            "Bingsu/adetailer",
+            "hand_yolov8n.pt",
+            "adetailer/hand_yolov8n.pt",
+        )
+
+    return bundle_id
+
+
+def ensure_cloudflared() -> Path:
+    cf = Path("/usr/local/bin/cloudflared")
+    if cf.exists():
+        return cf
+    cf_local = BIN_DIR / "cloudflared"
+    if cf_local.exists():
+        return cf_local
+    url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
+    print(f"[tunnel] Downloading cloudflared from {url}...")
+    urllib.request.urlretrieve(url, str(cf_local))
+    os.chmod(cf_local, 0o755)
+    return cf_local
+
+
+def display_public_url(public_url: str) -> None:
+    print("\n" + "=" * 72)
+    print(f"  MINIMAX H3 STUDIO READY: {public_url}")
+    print("=" * 72 + "\n")
+    try:
+        import qrcode
+
+        qr = qrcode.QRCode(border=1)
+        qr.add_data(public_url)
+        qr.make(fit=True)
+        qr.print_ascii(invert=True)
+    except Exception:
+        pass
+
+    try:
+        from IPython.display import HTML, display  # type: ignore
+
+        display(
+            HTML(
+                f'<div style="padding:14px;border-radius:10px;background:#0f1014;border:1px solid #f59e0b;color:#e4e4e7;font-family:monospace;">'
+                f'<div style="color:#f59e0b;font-weight:bold;margin-bottom:6px;">MiniMax-H3-Image Studio Live</div>'
+                f'<a href="{public_url}" target="_blank" style="color:#10b981;font-size:15px;font-weight:bold;">{public_url}</a>'
+                f"</div>"
+            )
+        )
+    except Exception:
+        pass
+
+
+def start_tunnel_and_wait(server_proc: subprocess.Popen) -> None:
+    if TUNNEL_PROVIDER == "ngrok" and NGROK_AUTHTOKEN:
+        from pyngrok import ngrok  # type: ignore
+
+        ngrok.set_auth_token(NGROK_AUTHTOKEN)
+        tunnel = ngrok.connect(PORT, "http")
+        display_public_url(tunnel.public_url)
+        server_proc.wait()
+        return
+
+    cf_bin = ensure_cloudflared()
+    cf_proc = subprocess.Popen(
+        [str(cf_bin), "tunnel", "--url", f"http://127.0.0.1:{PORT}", "--no-autoupdate"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+
+    url_shown = False
+    assert cf_proc.stdout is not None
+    try:
+        for line in cf_proc.stdout:
+            m = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", line)
+            if m and not url_shown:
+                url_shown = True
+                display_public_url(m.group(0))
+            if server_proc.poll() is not None:
+                break
+    except KeyboardInterrupt:
+        print("\n[launcher] Shutting down studio...")
+    finally:
+        cf_proc.terminate()
+        server_proc.terminate()
+
+
+def main() -> None:
+    print("[launcher] Initializing MiniMax-H3-Image Studio...")
+    setup_drive_if_enabled()
+    install_python_deps()
+    build_or_restore_sd_server()
+    default_bundle = download_selected_models()
+
+    env = os.environ.copy()
+    env["DEFAULT_BUNDLE_ID"] = os.getenv("DEFAULT_BUNDLE_ID", default_bundle)
+    env["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
+
+    print(f"[server] Starting FastAPI Studio on 0.0.0.0:{PORT} (default bundle: {env['DEFAULT_BUNDLE_ID']})...")
+    server_proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", str(PORT)],
+        cwd=str(REPO_ROOT),
+        env=env,
+    )
+
+    # Wait briefly for FastAPI bind before opening tunnel
+    time.sleep(3)
+    start_tunnel_and_wait(server_proc)
+
+
+if __name__ == "__main__":
+    main()

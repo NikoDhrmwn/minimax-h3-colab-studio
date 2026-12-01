@@ -1,0 +1,46 @@
+# Python / Virtualenvs
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Compiled binaries & build trees
+bin/*.exe
+bin/*.exe.orig
+bin/*.dll
+bin/sd-server
+bin/sd-cli
+bin/lib*
+build_sdcpp/
+build/
+
+# Model weights, detectors & upscalers (multi-GB)
+models/diffusion_models/*.safetensors
+models/diffusion_models/*.gguf
+models/text_encoders/*.safetensors
+models/text_encoders/*.gguf
+models/vae/*.safetensors
+models/loras/*.safetensors
+models/loras/*.gguf
+models/upscalers/*.pth
+models/upscale_models/*.pth
+models/adetailer/*.pt
+models/adetailer/*.gguf
+models/adetailer/*.safetensors
+models/recipes/active_engine_state.json
+
+# Generated outputs & databases
+outputs/
+*.db
+*.sqlite
+*.part
+*.tmp
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
