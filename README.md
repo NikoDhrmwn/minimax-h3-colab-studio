@@ -26,9 +26,11 @@ Optimized for **Google Colab A100 40GB** (with fast batch generation, warm VRAM/
 
 ---
 
-## 1-Cell Google Colab Launch (A100 40GB)
+## 1-Click Google Colab Launch (A100 40GB)
 
-Run this in a Google Colab GPU cell:
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NikoDhrmwn/minimax-h3-colab-studio/blob/main/colab_studio.ipynb)
+
+Or run directly in any Colab GPU cell:
 
 ```python
 !git clone https://github.com/NikoDhrmwn/minimax-h3-colab-studio.git /content/studio
