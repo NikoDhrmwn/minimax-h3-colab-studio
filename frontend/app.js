@@ -1786,8 +1786,14 @@ function processNextQueuedJob() {
 }
 
 async function submitGeneration(payloadOverride = null) {
-  if (el['btn-generate']?.disabled && !payloadOverride) return;
-  const payload = payloadOverride || buildGenerationPayload();
+  const hasOverride = Boolean(
+    payloadOverride &&
+    !(payloadOverride instanceof Event) &&
+    typeof payloadOverride === 'object' &&
+    typeof payloadOverride.prompt === 'string'
+  );
+  if (el['btn-generate']?.disabled && !hasOverride) return;
+  const payload = hasOverride ? payloadOverride : buildGenerationPayload();
   if (!payload) return;
 
   state.jobStartTime = Date.now();
