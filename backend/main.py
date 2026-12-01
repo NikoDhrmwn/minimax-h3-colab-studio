@@ -543,16 +543,17 @@ def snap_to_32(dim: int, max_dim: int = 4096) -> int:
 
 
 def normalize_picture_refs(prompt: str, family: str = "minimax_h3") -> str:
-    """Normalizes @imgN / Picture N / <Picture N> to match the active engine family's vision tag."""
+    """Normalizes @imgN / <Picture N> / Picture N to match the active engine family's vision tag."""
     if not prompt:
         return prompt
     if family == "minimax_h3":
-        text = re.sub(r"@img(\d+)\b", r"<Picture \1>", prompt, flags=re.IGNORECASE)
-        text = re.sub(r"(?<!<)\bPicture\s+(\d+)\b(?!>)", r"<Picture \1>", text)
+        # VERSION_MINIMAX_H3_IMAGE in sd.cpp conditioner.hpp:2765 prefixes vision slots with "Picture N: "
+        text = re.sub(r"@img(\d+)\b", r"Picture \1", prompt, flags=re.IGNORECASE)
+        text = re.sub(r"<\s*Picture\s+(\d+)\s*>", r"Picture \1", text, flags=re.IGNORECASE)
         return text
-    # Qwen-Image 2.1 vision slots in sd.cpp conditioner.hpp use <image1>, <image2>, ...
+    # Qwen-Image 2.1 vision slots in sd.cpp conditioner.hpp:2913 use <image1>, <image2>, ...
     text = re.sub(r"@img(\d+)\b", r"<image\1>", prompt, flags=re.IGNORECASE)
-    text = re.sub(r"<?\bPicture\s+(\d+)\b>?", r"<image\1>", text)
+    text = re.sub(r"<?\bPicture\s+(\d+)\b>?", r"<image\1>", text, flags=re.IGNORECASE)
     return text
 
 
@@ -810,7 +811,11 @@ async def generate_image(req: GenerateRequest):
     # Reference images & hardware-aware resolution cap
     capped_refs: List[str] = []
     if req.ref_images:
-        if is_high_vram:
+        if is_minimax:
+            # MiniMax-H3 internally scales reference short-edge to [1024, 2048] (generation_image.cpp:27);
+            # capping long-edge to 1024 blurs portrait refs to 576px before sd-server upscales them back.
+            max_cap = 2048 if is_high_vram else 1536
+        elif is_high_vram:
             max_cap = 1536 if len(req.ref_images) >= 2 else 2048
         elif is_mid_vram:
             max_cap = 1280 if len(req.ref_images) >= 2 else 1536

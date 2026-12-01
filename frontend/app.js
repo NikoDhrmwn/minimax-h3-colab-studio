@@ -1615,7 +1615,7 @@ function handlePromptAtAutocomplete() {
   const isMinimax = state.activeFamily === 'minimax_h3';
   const items = state.refImages.map((ref, idx) => ({
     tag: `@img${idx + 1}`,
-    label: isMinimax ? `<Picture ${idx + 1}>` : `<image${idx + 1}>`,
+    label: isMinimax ? `Picture ${idx + 1}` : `<image${idx + 1}>`,
     thumb: ref.dataUrl,
   })).filter(it => it.tag.toLowerCase().includes(query) || it.label.toLowerCase().includes(query));
 
