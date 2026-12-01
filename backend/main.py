@@ -542,13 +542,17 @@ def snap_to_32(dim: int, max_dim: int = 4096) -> int:
     return max(256, min(max_dim, round(dim / 32) * 32))
 
 
-def normalize_picture_refs(prompt: str, wrap_angles: bool = False) -> str:
-    """Normalizes @img1 / @img2 aliases to Picture 1 / <Picture 1> cleanly."""
+def normalize_picture_refs(prompt: str, family: str = "minimax_h3") -> str:
+    """Normalizes @imgN / Picture N / <Picture N> to match the active engine family's vision tag."""
     if not prompt:
         return prompt
-    text = re.sub(r"@img(\d+)\b", r"Picture \1", prompt, flags=re.IGNORECASE)
-    if wrap_angles:
+    if family == "minimax_h3":
+        text = re.sub(r"@img(\d+)\b", r"<Picture \1>", prompt, flags=re.IGNORECASE)
         text = re.sub(r"(?<!<)\bPicture\s+(\d+)\b(?!>)", r"<Picture \1>", text)
+        return text
+    # Qwen-Image 2.1 vision slots in sd.cpp conditioner.hpp use <image1>, <image2>, ...
+    text = re.sub(r"@img(\d+)\b", r"<image\1>", prompt, flags=re.IGNORECASE)
+    text = re.sub(r"<?\bPicture\s+(\d+)\b>?", r"<image\1>", text)
     return text
 
 
@@ -783,7 +787,7 @@ async def generate_image(req: GenerateRequest):
     actual_seed = req.seed if (req.seed is not None and req.seed >= 0) else random.randint(1, 2147483647)
     req.seed = actual_seed
     batch_count = max(1, min(16, int(req.batch_count or 1)))
-    eff_prompt = normalize_picture_refs(req.prompt, wrap_angles=is_minimax)
+    eff_prompt = normalize_picture_refs(req.prompt, family=("minimax_h3" if is_minimax else "qwen"))
 
     # Build native /sdcpp/v1/img_gen payload
     payload: Dict[str, Any] = {
@@ -832,7 +836,7 @@ async def generate_image(req: GenerateRequest):
     # Sampling parameters
     sigmas = active_sigmas if req.use_turbo_sigmas else (req.sample_params.custom_sigmas or [])
     eff_scheduler = "discrete" if (is_minimax and req.use_turbo_sigmas) else req.sample_params.scheduler
-    eff_method = "euler" if (is_minimax and req.use_turbo_sigmas) else req.sample_params.sample_method
+    eff_method = req.sample_params.sample_method or "euler"
     sample_params_payload: Dict[str, Any] = {
         "scheduler": eff_scheduler,
         "sample_method": eff_method,
@@ -1618,7 +1622,7 @@ async def standalone_adetailer(req: StandaloneAdetailerRequest):
             eff_cap = req.ref_max_dim if req.ref_max_dim is not None else 1280
             capped_refs = [resize_reference_image_b64(r, eff_cap) for r in req.ref_images]
 
-        eff_ad_prompt = normalize_picture_refs(req.prompt or "", wrap_angles=(engine.active_family == "minimax_h3"))
+        eff_ad_prompt = normalize_picture_refs(req.prompt or "", family=("minimax_h3" if engine.active_family == "minimax_h3" else "qwen"))
         ad_cfg = {
             "enabled": True,
             "detector": req.detector or "face_yolov8n",

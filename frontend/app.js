@@ -1119,7 +1119,7 @@ function updateSolverSummary() {
 
   let effCache = cacheChoice;
   if (cacheChoice === 'auto') {
-    effCache = (hasUncondPass || steps > defaultSteps || is2ndOrder) ? 'easycache' : 'disabled';
+    effCache = (!isTurbo && steps > 12) ? 'easycache' : 'disabled';
   }
 
   if (el['solver-speed-summary']) {
@@ -1612,9 +1612,10 @@ function handlePromptAtAutocomplete() {
   }
 
   const query = (match[2] || '').toLowerCase();
+  const isMinimax = state.activeFamily === 'minimax_h3';
   const items = state.refImages.map((ref, idx) => ({
     tag: `@img${idx + 1}`,
-    label: `Picture ${idx + 1}`,
+    label: isMinimax ? `<Picture ${idx + 1}>` : `<image${idx + 1}>`,
     thumb: ref.dataUrl,
   })).filter(it => it.tag.toLowerCase().includes(query) || it.label.toLowerCase().includes(query));
 
@@ -1674,9 +1675,7 @@ function buildGenerationPayload() {
   const rawCacheMode = el['select-cache-mode']?.value || 'auto';
   let effectiveCacheMode = rawCacheMode;
   if (rawCacheMode === 'auto') {
-    effectiveCacheMode = (chosenCfg > 1.05 || chosenSteps > defaultDistilledSteps || SECOND_ORDER_SOLVERS.has(chosenSampler))
-      ? 'easycache'
-      : 'disabled';
+    effectiveCacheMode = (!isTurbo && chosenSteps > 12) ? 'easycache' : 'disabled';
   }
 
   const batchCount = Math.max(1, Math.min(16, parseInt(el['input-batch-count']?.value || state.batchCount, 10) || 1));
