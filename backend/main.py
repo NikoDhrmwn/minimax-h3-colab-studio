@@ -812,9 +812,12 @@ async def generate_image(req: GenerateRequest):
     capped_refs: List[str] = []
     if req.ref_images:
         if is_minimax:
-            # MiniMax-H3 internally scales reference short-edge to [1024, 2048] (generation_image.cpp:27);
-            # capping long-edge to 1024 blurs portrait refs to 576px before sd-server upscales them back.
-            max_cap = 2048 if is_high_vram else 1536
+            if is_high_vram:
+                max_cap = 2048
+            elif is_mid_vram or len(req.ref_images) == 1:
+                max_cap = 1536
+            else:
+                max_cap = 1280
         elif is_high_vram:
             max_cap = 1536 if len(req.ref_images) >= 2 else 2048
         elif is_mid_vram:

@@ -223,15 +223,15 @@ class EngineManager:
                 "--conditioning-cache-size", "8",
             ]
         # Low VRAM (RTX 3070 8GB / Colab T4 15GB)
-        max_ram_gib = min(12, max(6, int(ram_gb * 0.45)))
+        max_ram_gib = min(16, max(8, int(ram_gb * 0.58)))
         return [
             "--offload-to-cpu",
             "--auto-fit", "on",
             "--max-vram", "-0.5",
             "--max-ram", str(max_ram_gib),
-            "--weight-residency-ttl", "1",
-            "--weight-staging-ttl", "1",
-            "--conditioning-cache-size", "2",
+            "--weight-residency-ttl", "8",
+            "--weight-staging-ttl", "3",
+            "--conditioning-cache-size", "3",
         ]
 
     def start_server(self, extra_args: Optional[List[str]] = None, bundle_id: Optional[str] = None) -> bool:
