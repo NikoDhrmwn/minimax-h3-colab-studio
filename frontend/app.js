@@ -1593,8 +1593,8 @@ function updateQueueUi() {
   if (el['batch-queue-bar']) {
     el['batch-queue-bar'].classList.toggle('hidden', count === 0);
   }
-  if (el['batch-queue-status']) {
-    el['batch-queue-status'].textContent = `${count} job${count === 1 ? '' : 's'} queued`;
+  if (el['batch-queue-summary']) {
+    el['batch-queue-summary'].textContent = `${count} job${count === 1 ? '' : 's'} queued`;
   }
 }
 
@@ -1763,7 +1763,7 @@ function buildGenerationPayload() {
 function enqueueCurrentJob() {
   const payload = buildGenerationPayload();
   if (!payload) return;
-  if (!state.currentJobId && !el['btn-generate']?.disabled) {
+  if (!state.currentJobId) {
     submitGeneration(payload);
     return;
   }
