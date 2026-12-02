@@ -583,6 +583,20 @@
                   <input id="ad-use-refs" type="checkbox" checked class="w-3.5 h-3.5 rounded accent-zinc-100">
                 </label>
 
+                <div class="flex items-center justify-between gap-2 p-1.5 rounded bg-carbon-900/90 border border-white/[0.07]">
+                  <div class="pr-2">
+                    <span class="text-zinc-200 text-[10px] block font-semibold">Reference Slot</span>
+                    <span class="text-zinc-500 text-[9px] block">Isolate a single face reference (e.g. @img2 only)</span>
+                  </div>
+                  <select id="ad-ref-slot" class="bg-carbon-950 border border-white/[0.12] rounded px-2 py-1 text-zinc-200 text-[10px] font-mono">
+                    <option value="0" selected>All Refs</option>
+                    <option value="1">Ref 1 (@img1)</option>
+                    <option value="2">Ref 2 (@img2)</option>
+                    <option value="3">Ref 3 (@img3)</option>
+                    <option value="4">Ref 4 (@img4)</option>
+                  </select>
+                </div>
+
                 <!-- Core Inpaint Parameters -->
                 <div class="grid grid-cols-3 gap-2">
                   <div>

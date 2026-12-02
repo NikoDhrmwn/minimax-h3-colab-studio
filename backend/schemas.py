@@ -36,6 +36,7 @@ class AdetailerConfig(BaseModel):
     steps: int = 8
     sort_by: str = "area"
     use_ref_images: bool = True
+    ref_slot: int = 0  # 0 = all refs, 1..N = 1-based single ref index
 
 class VaeTilingConfig(BaseModel):
     enabled: bool = True
@@ -151,3 +152,4 @@ class StandaloneAdetailerRequest(BaseModel):
     ref_images: List[str] = []
     ref_max_dim: int = 1280
     use_ref_images: bool = True
+    ref_slot: int = 0  # 0 = all refs, 1..N = 1-based single ref index

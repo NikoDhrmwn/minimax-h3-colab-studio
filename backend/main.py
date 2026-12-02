@@ -1642,6 +1642,7 @@ async def standalone_adetailer(req: StandaloneAdetailerRequest):
             "denoising_strength": req.denoising_strength,
             "steps": req.steps,
             "use_ref_images": req.use_ref_images,
+            "ref_slot": req.ref_slot,
         }
 
         t0 = time.time()

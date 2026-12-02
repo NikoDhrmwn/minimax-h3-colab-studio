@@ -80,7 +80,7 @@ function initDomElements() {
     'check-vae-tiling', 'check-hires', 'hires-options', 'hires-upscaler', 'hires-mode-badge',
     'hires-scale', 'hires-scale-num', 'hires-target-dims', 'hires-sharpen', 'hires-sharpen-val',
     'hires-dit-subpanel', 'hires-denoise', 'hires-steps', 'hires-tile-size', 'select-preview-mode',
-    'check-adetailer', 'adetailer-options', 'ad-detector', 'ad-use-refs', 'ad-denoise', 'ad-confidence',
+    'check-adetailer', 'adetailer-options', 'ad-detector', 'ad-use-refs', 'ad-ref-slot', 'ad-denoise', 'ad-confidence',
     'ad-inpaint-size', 'ad-top-k', 'ad-blur', 'ad-padding', 'ad-prompt', 'post-ad-detector', 'btn-run-adetailer',
     'btn-generate', 'btn-gen-icon', 'btn-gen-text', 'btn-queue-job', 'btn-clear-queue',
     'input-batch-count', 'queue-count-badge', 'batch-queue-bar', 'batch-queue-summary',
@@ -1733,6 +1733,7 @@ function buildGenerationPayload() {
       denoising_strength: parseFloat(el['ad-denoise']?.value) || 0.35,
       steps: defaultDistilledSteps,
       use_ref_images: el['ad-use-refs'] ? el['ad-use-refs'].checked : true,
+      ref_slot: parseInt(el['ad-ref-slot']?.value ?? '0', 10) || 0,
     },
     ref_max_dim: (() => {
       const v = parseInt(el['select-ref-max-dim']?.value ?? '1280', 10);
@@ -2226,6 +2227,7 @@ async function runStandaloneAdetailer() {
   const inpaintSize = parseInt(el['ad-inpaint-size']?.value) || 768;
   const denoise = parseFloat(el['ad-denoise']?.value) || 0.35;
   const useRefs = el['ad-use-refs'] ? el['ad-use-refs'].checked : true;
+  const refSlot = parseInt(el['ad-ref-slot']?.value ?? '0', 10) || 0;
   const _rawRefCap = parseInt(el['select-ref-max-dim']?.value ?? '1280', 10);
   const refMaxDim = Number.isNaN(_rawRefCap) ? 1280 : _rawRefCap;
 
@@ -2254,6 +2256,7 @@ async function runStandaloneAdetailer() {
         steps: state.activeFamily === 'minimax_h3' ? 6 : 8,
         seed: state.lastSeed > 0 ? state.lastSeed : -1,
         use_ref_images: useRefs,
+        ref_slot: refSlot,
         ref_images: (useRefs && state.refImages.length > 0) ? state.refImages.map(r => r.dataUrl) : [],
         ref_max_dim: refMaxDim,
       }),

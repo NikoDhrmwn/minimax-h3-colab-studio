@@ -640,6 +640,7 @@ async def run_adetailer_pipeline(
     steps = max(4, min(20, int(ad_config.get("steps", 8))))
     sort_by = ad_config.get("sort_by", "area")
     use_ref_images = bool(ad_config.get("use_ref_images", True))
+    ref_slot = int(ad_config.get("ref_slot", 0) or 0)
 
     custom_ad_prompt = (ad_config.get("prompt") or "").strip()
     custom_ad_neg = (ad_config.get("negative_prompt") or "").strip()
@@ -778,9 +779,12 @@ async def run_adetailer_pipeline(
                 },
             }
 
-            # Attach Reference Images (Picture 1, Picture 2) so ADetailer preserves facial/subject identity!
-            if use_ref_images and capped_ref_images and not is_minimax:
-                sub_payload["ref_images"] = capped_ref_images
+            # Attach Reference Images (either a single isolated ref_slot or all refs)
+            if use_ref_images and capped_ref_images:
+                if 1 <= ref_slot <= len(capped_ref_images):
+                    sub_payload["ref_images"] = [capped_ref_images[ref_slot - 1]]
+                elif ref_slot == 0 and not is_minimax:
+                    sub_payload["ref_images"] = capped_ref_images
 
             if loras:
                 sub_payload["lora"] = loras
