@@ -223,7 +223,7 @@ class EngineManager:
                 "--conditioning-cache-size", "8",
             ]
         # Low VRAM (RTX 3070 8GB / Colab T4 15GB)
-        max_ram_gib = min(14, max(8, int(ram_gb * 0.55)))
+        max_ram_gib = min(20, max(8, int(ram_gb * 0.72)))
         return [
             "--offload-to-cpu",
             "--auto-fit", "on",
