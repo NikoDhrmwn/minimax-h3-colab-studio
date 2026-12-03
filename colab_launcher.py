@@ -27,9 +27,19 @@ from pathlib import Path
 USE_DRIVE: bool = os.getenv("USE_DRIVE", "0").strip().lower() in ("1", "true", "yes")
 DRIVE_ROOT: str = os.getenv("DRIVE_ROOT", "/content/drive/MyDrive/MiniMax_H3_Studio")
 
-# MiniMax-H3 DiT Variant: "INT8_CONVROT" (Default A100 fastest), "BF16", "Q8_0", "UD_Q6_K_XL", "W4A8"
+# Active Model Family: "QWEN_21" (Fast on T4/L4/A100) or "MINIMAX_H3" (A100 40GB+)
+MODEL_FAMILY: str = os.getenv("MODEL_FAMILY", "QWEN_21").strip().upper()
+
+# Qwen-Image 2.1 Options:
+#   QWEN_VARIANT: "BASE_Q8_0" (Non-Turbo 20-step), "TURBO_Q8_0", "TURBO_Q6_K", "TURBO_Q5_K_M"
+#   QWEN_TE_VARIANT: "Q8_0" (8.11 GiB), "Q6_K" (6.26 GiB), "Q4_K_M" (5.03 GiB)
+QWEN_VARIANT: str = os.getenv("QWEN_VARIANT", "BASE_Q8_0").strip().upper()
+QWEN_TE_VARIANT: str = os.getenv("QWEN_TE_VARIANT", "Q8_0").strip().upper()
+
+# MiniMax-H3 Options:
+#   H3_VARIANT: "INT8_CONVROT" (Default A100 fastest), "BF16", "Q8_0", "UD_Q6_K_XL", "W4A8"
+#   TE_VARIANT: "INT8_CONVROT" (25.28 GiB, Default) or "Q4_K_M" (16.97 GiB)
 H3_VARIANT: str = os.getenv("H3_VARIANT", "INT8_CONVROT").strip().upper()
-# MiniMax-H3 32B Text Encoder: "INT8_CONVROT" (25.28 GiB, Default) or "Q4_K_M" (16.97 GiB)
 TE_VARIANT: str = os.getenv("TE_VARIANT", "INT8_CONVROT").strip().upper()
 
 INCLUDE_QWEN_21: bool = os.getenv("INCLUDE_QWEN_21", "0").strip().lower() in ("1", "true", "yes")
@@ -92,6 +102,51 @@ TE_MAP = {
         "leejet/MiniMax-H3-GGUF",
         "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
         "text_encoders/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+    ),
+}
+
+QWEN_VARIANT_MAP = {
+    "BASE_Q8_0": (
+        "qwen-image-21-base-q8",
+        "unsloth/Qwen-Image-2.1-GGUF",
+        "qwen-image-2.1-Q8_0.gguf",
+        "diffusion_models/qwen-image-2.1-Q8_0.gguf",
+    ),
+    "TURBO_Q8_0": (
+        "qwen-image-21-turbo-q8",
+        "unsloth/Qwen-Image-2.1-Turbo-GGUF",
+        "qwen-image-2.1-turbo-Q8_0.gguf",
+        "diffusion_models/qwen-image-2.1-turbo-Q8_0.gguf",
+    ),
+    "TURBO_Q6_K": (
+        "qwen-image-21-turbo",
+        "unsloth/Qwen-Image-2.1-Turbo-GGUF",
+        "qwen-image-2.1-turbo-Q6_K.gguf",
+        "diffusion_models/qwen-image-2.1-turbo-Q6_K.gguf",
+    ),
+    "TURBO_Q5_K_M": (
+        "qwen-image-21-turbo",
+        "unsloth/Qwen-Image-2.1-Turbo-GGUF",
+        "qwen-image-2.1-turbo-Q5_K_M.gguf",
+        "diffusion_models/qwen-image-2.1-turbo-Q5_K_M.gguf",
+    ),
+}
+
+QWEN_TE_MAP = {
+    "Q8_0": (
+        "unsloth/Qwen3-VL-8B-Instruct-GGUF",
+        "Qwen3-VL-8B-Instruct-Q8_0.gguf",
+        "text_encoders/Qwen3-VL-8B-Instruct-Q8_0.gguf",
+    ),
+    "Q6_K": (
+        "unsloth/Qwen3-VL-8B-Instruct-GGUF",
+        "Qwen3-VL-8B-Instruct-Q6_K.gguf",
+        "text_encoders/Qwen3-VL-8B-Instruct-Q6_K.gguf",
+    ),
+    "Q4_K_M": (
+        "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+        "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+        "text_encoders/Qwen3VL-8B-Instruct-Q4_K_M.gguf",
     ),
 }
 
@@ -159,19 +214,19 @@ def install_python_deps() -> None:
 def build_or_restore_sd_server() -> Path:
     BIN_DIR.mkdir(parents=True, exist_ok=True)
     target_bin = BIN_DIR / ("sd-server.exe" if os.name == "nt" else "sd-server")
-    drive_bin = Path(DRIVE_ROOT) / "bin" / "sd-server"
+    cuda_arch = detect_cuda_arch()
+    drive_bin = Path(DRIVE_ROOT) / "bin" / f"sd-server-sm{cuda_arch}"
 
     if target_bin.exists():
         print(f"[engine] Found existing binary: {target_bin}")
         return target_bin
 
     if USE_DRIVE and drive_bin.exists():
-        print(f"[engine] Restoring cached sd-server from Drive: {drive_bin}")
+        print(f"[engine] Restoring cached sd-server (sm_{cuda_arch}) from Drive: {drive_bin}")
         shutil.copy2(drive_bin, target_bin)
         os.chmod(target_bin, 0o755)
         return target_bin
 
-    cuda_arch = detect_cuda_arch()
     src_dir = Path("/tmp/sdcpp_src")
     build_dir = Path("/tmp/sdcpp_build")
 
@@ -261,40 +316,43 @@ def hf_download(repo_id: str, repo_path: str, local_rel: str) -> Path:
     return dest
 
 
-def download_selected_models() -> str:
-    variant = VARIANT_MAP.get(H3_VARIANT, VARIANT_MAP["INT8_CONVROT"])
-    bundle_id, dit_repo, dit_path, dit_local = variant
-    te_repo, te_path, te_local = TE_MAP.get(TE_VARIANT, TE_MAP["INT8_CONVROT"])
+def download_qwen21_models() -> str:
+    q_bundle_id, q_repo, q_path, q_local = QWEN_VARIANT_MAP.get(QWEN_VARIANT, QWEN_VARIANT_MAP["BASE_Q8_0"])
+    te_repo, te_path, te_local = QWEN_TE_MAP.get(QWEN_TE_VARIANT, QWEN_TE_MAP["Q8_0"])
 
-    hf_download(dit_repo, dit_path, dit_local)
+    hf_download(q_repo, q_path, q_local)
     hf_download(te_repo, te_path, te_local)
     hf_download(
-        "Comfy-Org/MiniMax-H3-Image",
-        "vae/minimax_h3_image_vae_fp16.safetensors",
-        "vae/minimax_h3_image_vae_fp16.safetensors",
+        "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+        "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
+        "text_encoders/mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
     )
+    hf_download(
+        "abenzerps/Qwen-Image-2.1-Turbo-Quantized",
+        "vae/qwen_image_2.1_vae_bf16.safetensors",
+        "vae/qwen_image_2.1_vae_bf16.safetensors",
+    )
+    return q_bundle_id
 
-    if INCLUDE_QWEN_21:
+
+def download_selected_models() -> str:
+    if MODEL_FAMILY == "QWEN_21":
+        bundle_id = download_qwen21_models()
+    else:
+        variant = VARIANT_MAP.get(H3_VARIANT, VARIANT_MAP["INT8_CONVROT"])
+        bundle_id, dit_repo, dit_path, dit_local = variant
+        te_repo, te_path, te_local = TE_MAP.get(TE_VARIANT, TE_MAP["INT8_CONVROT"])
+
+        hf_download(dit_repo, dit_path, dit_local)
+        hf_download(te_repo, te_path, te_local)
         hf_download(
-            "unsloth/Qwen-Image-2.1-GGUF",
-            "qwen-image-2.1-turbo-Q5_K_M.gguf",
-            "diffusion_models/qwen-image-2.1-turbo-Q5_K_M.gguf",
+            "Comfy-Org/MiniMax-H3-Image",
+            "vae/minimax_h3_image_vae_fp16.safetensors",
+            "vae/minimax_h3_image_vae_fp16.safetensors",
         )
-        hf_download(
-            "Qwen/Qwen3-VL-8B-Instruct-GGUF",
-            "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
-            "text_encoders/Qwen3VL-8B-Instruct-Q4_K_M.gguf",
-        )
-        hf_download(
-            "Qwen/Qwen3-VL-8B-Instruct-GGUF",
-            "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
-            "text_encoders/mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
-        )
-        hf_download(
-            "Comfy-Org/Qwen-Image_ComfyUI",
-            "split_files/vae/qwen_image_vae.safetensors",
-            "vae/qwen_image_21_vae_fp16.safetensors",
-        )
+
+        if INCLUDE_QWEN_21:
+            download_qwen21_models()
 
     if DOWNLOAD_ADETAILER_UPSCALER:
         hf_download(
