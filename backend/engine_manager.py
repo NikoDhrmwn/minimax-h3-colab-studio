@@ -71,7 +71,7 @@ class EngineManager:
         for bid, b in MODEL_BUNDLES.items():
             if self._bundle_ready(b):
                 return bid
-        return "minimax-h3-image"
+        return "p-h3-image-w4a8"
 
     def _load_persisted_state(self) -> None:
         try:
@@ -108,7 +108,7 @@ class EngineManager:
         label: Optional[str] = None,
         overrides: Optional[Dict[str, Any]] = None,
     ) -> None:
-        bundle = MODEL_BUNDLES.get(bundle_id, MODEL_BUNDLES["minimax-h3-image"])
+        bundle = MODEL_BUNDLES.get(bundle_id, MODEL_BUNDLES["p-h3-image-w4a8"])
         self.active_bundle_id = bundle["id"]
         self.active_family = family or bundle["family"]
         self.active_model_label = label or bundle["short_label"]
@@ -117,7 +117,7 @@ class EngineManager:
         self._save_persisted_state()
 
     def get_active_model_paths(self) -> Dict[str, Optional[Path]]:
-        bundle = dict(MODEL_BUNDLES.get(self.active_bundle_id, MODEL_BUNDLES["minimax-h3-image"]))
+        bundle = dict(MODEL_BUNDLES.get(self.active_bundle_id, MODEL_BUNDLES["p-h3-image-w4a8"]))
         if self.active_overrides:
             for k, v in self.active_overrides.items():
                 if v is not None:
@@ -149,25 +149,29 @@ class EngineManager:
             if tok == "--diffusion-model" and idx + 1 < len(cmdline):
                 diff_arg = Path(cmdline[idx + 1]).name
                 break
-        if "minimax_h3" in joined or "minimax-h3" in joined:
+        if "p-h3-image" in joined or "p_h3_image" in joined or "p-image-oss" in joined:
             low = diff_arg.lower()
             if "bf16" in low:
-                self.active_bundle_id = "minimax-h3-bf16"
-            elif "q8_0" in low:
-                self.active_bundle_id = "minimax-h3-q8"
-            elif "q6_k" in low:
-                self.active_bundle_id = "minimax-h3-q6"
-            elif "w4a8" in low:
-                self.active_bundle_id = "minimax-h3-w4a8"
+                self.active_bundle_id = "p-h3-image-bf16"
+            elif "int8" in low:
+                self.active_bundle_id = "p-h3-image-int8"
             else:
-                self.active_bundle_id = "minimax-h3-image"
-            self.active_family = "minimax_h3"
-            qtag = self._extract_quant_tag(diff_arg, "INT8")
-            self.active_model_label = f"MiniMax H3 · {qtag}"
+                self.active_bundle_id = "p-h3-image-w4a8"
+            self.active_family = "p_h3_image"
+            qtag = self._extract_quant_tag(diff_arg, "W4A8")
+            self.active_model_label = f"P-H3 · {qtag}"
         elif "qwen-image" in joined or "qwen_image" in joined:
-            self.active_bundle_id = "qwen-image-21-int8" if "int8" in diff_arg.lower() else "qwen-image-21-turbo"
+            low = diff_arg.lower()
+            if "int8" in low:
+                self.active_bundle_id = "qwen-image-21-int8"
+            elif "turbo" not in low and "q8_0" in low:
+                self.active_bundle_id = "qwen-image-21-base-q8"
+            elif "q8_0" in low:
+                self.active_bundle_id = "qwen-image-21-turbo-q8"
+            else:
+                self.active_bundle_id = "qwen-image-21-turbo"
             self.active_family = "qwen"
-            qtag = self._extract_quant_tag(diff_arg, "Q5_K_M")
+            qtag = self._extract_quant_tag(diff_arg, "Q6_K")
             self.active_model_label = f"Qwen 2.1 · {qtag}"
 
     def _find_external_proc(self) -> Optional[psutil.Process]:
@@ -298,7 +302,6 @@ class EngineManager:
                     diff_model.exists()
                     and diff_model.stat().st_size > 1024 * 1024
                     and bundle.get("sigmas_preset")
-                    and bundle.get("family") != "minimax_h3"
                 ):
                     auto_model_args.extend(["--sigmas", bundle["sigmas_preset"]])
                 cmd.extend(auto_model_args)
@@ -445,7 +448,7 @@ class EngineManager:
     async def get_engine_status(self) -> Dict[str, Any]:
         """Polls the sd-server's native /sdcpp/v1/models/status with fast caching."""
         default_steps = MODEL_BUNDLES.get(self.active_bundle_id, {}).get(
-            "default_steps", 6 if self.active_family == "minimax_h3" else 8
+            "default_steps", 8
         )
         if not self.is_running():
             self._last_known_state = "offline"

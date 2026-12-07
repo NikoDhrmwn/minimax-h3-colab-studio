@@ -652,7 +652,7 @@ async def run_adetailer_pipeline(
     orig_w, orig_h = working_rgb.size
 
     all_detections: List[Dict[str, Any]] = []
-    is_minimax = (engine.active_family == "minimax_h3")
+    is_minimax = (engine.active_family in ("p_h3_image", "minimax_h3"))
 
     for det_key in detector_Order:
         # Run YOLOv8 detection in executor thread to keep asyncio loop responsive
@@ -736,7 +736,7 @@ async def run_adetailer_pipeline(
             mask_upscaled.save(mask_buf, format="PNG")
             mask_b64 = f"data:image/png;base64,{base64.b64encode(mask_buf.getvalue()).decode('ascii')}"
 
-            eff_steps = 6 if is_minimax else steps
+            eff_steps = 8 if is_minimax else steps
             eff_method = "euler" if is_minimax else (sample_params or {}).get("sample_method", "euler")
             eff_scheduler = "discrete" if is_minimax else (sample_params or {}).get("scheduler", "discrete")
             eff_sigmas = (

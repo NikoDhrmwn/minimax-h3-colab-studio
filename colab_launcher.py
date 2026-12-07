@@ -27,8 +27,8 @@ from pathlib import Path
 USE_DRIVE: bool = os.getenv("USE_DRIVE", "0").strip().lower() in ("1", "true", "yes")
 DRIVE_ROOT: str = os.getenv("DRIVE_ROOT", "/content/drive/MyDrive/MiniMax_H3_Studio")
 
-# Active Model Family: "QWEN_21" (Fast on T4/L4/A100) or "MINIMAX_H3" (A100 40GB+)
-MODEL_FAMILY: str = os.getenv("MODEL_FAMILY", "QWEN_21").strip().upper()
+# Active Model Family: "P_H3_IMAGE" (MiniMax H3 Video Distilled) or "QWEN_21"
+MODEL_FAMILY: str = os.getenv("MODEL_FAMILY", "P_H3_IMAGE").strip().upper()
 
 # Qwen-Image 2.1 Options:
 #   QWEN_VARIANT: "BASE_Q8_0" (Non-Turbo 20-step), "TURBO_Q8_0", "TURBO_Q6_K", "TURBO_Q5_K_M"
@@ -36,11 +36,13 @@ MODEL_FAMILY: str = os.getenv("MODEL_FAMILY", "QWEN_21").strip().upper()
 QWEN_VARIANT: str = os.getenv("QWEN_VARIANT", "BASE_Q8_0").strip().upper()
 QWEN_TE_VARIANT: str = os.getenv("QWEN_TE_VARIANT", "Q8_0").strip().upper()
 
-# MiniMax-H3 Options:
-#   H3_VARIANT: "INT8_CONVROT" (Default A100 fastest), "BF16", "Q8_0", "UD_Q6_K_XL", "W4A8"
-#   TE_VARIANT: "INT8_CONVROT" (25.28 GiB, Default) or "Q4_K_M" (16.97 GiB)
-H3_VARIANT: str = os.getenv("H3_VARIANT", "INT8_CONVROT").strip().upper()
-TE_VARIANT: str = os.getenv("TE_VARIANT", "INT8_CONVROT").strip().upper()
+# PrunaAI P-H3-Image Options (PrunaAI/P-Image-OSS-Comfy):
+#   PH3_VARIANT: "W4A8" (12.44 GiB, Default), "INT8_CONVROT" (19.76 GiB), "BF16" (37.69 GiB)
+#   PH3_TE_VARIANT: "INT8_CONVROT" (4.77 GiB, Default), "W4A8" (3.33 GiB), "BF16" (8.51 GiB)
+#   PH3_VAE_VARIANT: "INT8_CONVROT" (2.93 GiB, Default), "BF16" (5.18 GiB)
+PH3_VARIANT: str = os.getenv("PH3_VARIANT", "W4A8").strip().upper()
+PH3_TE_VARIANT: str = os.getenv("PH3_TE_VARIANT", "INT8_CONVROT").strip().upper()
+PH3_VAE_VARIANT: str = os.getenv("PH3_VAE_VARIANT", "INT8_CONVROT").strip().upper()
 
 INCLUDE_QWEN_21: bool = os.getenv("INCLUDE_QWEN_21", "0").strip().lower() in ("1", "true", "yes")
 DOWNLOAD_ADETAILER_UPSCALER: bool = os.getenv("DOWNLOAD_EXTRAS", "1").strip().lower() in ("1", "true", "yes")
@@ -59,49 +61,55 @@ BIN_DIR = REPO_ROOT / "bin"
 PATCH_PATH = REPO_ROOT / "engine" / "sdcpp_3d0df00_studio.patch"
 # ==============================================================================
 
-VARIANT_MAP = {
+PH3_VARIANT_MAP = {
+    "W4A8": (
+        "p-h3-image-w4a8",
+        "PrunaAI/P-Image-OSS-Comfy",
+        "diffusion_models/p-h3-image_w4a8.safetensors",
+        "diffusion_models/p-h3-image_w4a8.safetensors",
+    ),
     "INT8_CONVROT": (
-        "minimax-h3-image",
-        "Comfy-Org/MiniMax-H3-Image",
-        "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
-        "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+        "p-h3-image-int8",
+        "PrunaAI/P-Image-OSS-Comfy",
+        "diffusion_models/p-h3-image_int8_convrot.safetensors",
+        "diffusion_models/p-h3-image_int8_convrot.safetensors",
     ),
     "BF16": (
-        "minimax-h3-bf16",
-        "Comfy-Org/MiniMax-H3-Image",
-        "diffusion_models/minimax_h3_image_pruned_bf16.safetensors",
-        "diffusion_models/minimax_h3_image_pruned_bf16.safetensors",
-    ),
-    "Q8_0": (
-        "minimax-h3-q8",
-        "Hearthscale/MiniMax-H3-Image-GGUF",
-        "minimax_h3_image_pruned-Q8_0.gguf",
-        "diffusion_models/minimax_h3_image_pruned-Q8_0.gguf",
-    ),
-    "UD_Q6_K_XL": (
-        "minimax-h3-q6",
-        "unsloth/MiniMax-H3-Image-GGUF",
-        "minimax_h3_image_pruned-UD-Q6_K_XL.gguf",
-        "diffusion_models/minimax_h3_image_pruned-UD-Q6_K_XL.gguf",
-    ),
-    "W4A8": (
-        "minimax-h3-w4a8",
-        "Comfy-Org/MiniMax-H3-Image",
-        "diffusion_models/minimax_h3_image_pruned_w4a8.safetensors",
-        "diffusion_models/minimax_h3_image_pruned_w4a8.safetensors",
+        "p-h3-image-bf16",
+        "PrunaAI/P-Image-OSS-Comfy",
+        "diffusion_models/p-h3-image_bf16.safetensors",
+        "diffusion_models/p-h3-image_bf16.safetensors",
     ),
 }
 
-TE_MAP = {
+PH3_TE_MAP = {
     "INT8_CONVROT": (
-        "Comfy-Org/MiniMax-H3-Image",
-        "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
-        "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        "PrunaAI/P-Image-OSS-Comfy",
+        "text_encoders/p-h3-image_text_encoder_int8_convrot.safetensors",
+        "text_encoders/p-h3-image_text_encoder_int8_convrot.safetensors",
     ),
-    "Q4_K_M": (
-        "leejet/MiniMax-H3-GGUF",
-        "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
-        "text_encoders/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+    "W4A8": (
+        "PrunaAI/P-Image-OSS-Comfy",
+        "text_encoders/p-h3-image_text_encoder_w4a8.safetensors",
+        "text_encoders/p-h3-image_text_encoder_w4a8.safetensors",
+    ),
+    "BF16": (
+        "PrunaAI/P-Image-OSS-Comfy",
+        "text_encoders/p-h3-image_text_encoder_bf16.safetensors",
+        "text_encoders/p-h3-image_text_encoder_bf16.safetensors",
+    ),
+}
+
+PH3_VAE_MAP = {
+    "INT8_CONVROT": (
+        "PrunaAI/P-Image-OSS-Comfy",
+        "vae/p-h3-image_vae_int8_convrot.safetensors",
+        "vae/p-h3-image_vae_int8_convrot.safetensors",
+    ),
+    "BF16": (
+        "PrunaAI/P-Image-OSS-Comfy",
+        "vae/p-h3-image_vae_bf16.safetensors",
+        "vae/p-h3-image_vae_bf16.safetensors",
     ),
 }
 
@@ -339,17 +347,14 @@ def download_selected_models() -> str:
     if MODEL_FAMILY == "QWEN_21":
         bundle_id = download_qwen21_models()
     else:
-        variant = VARIANT_MAP.get(H3_VARIANT, VARIANT_MAP["INT8_CONVROT"])
+        variant = PH3_VARIANT_MAP.get(PH3_VARIANT, PH3_VARIANT_MAP["W4A8"])
         bundle_id, dit_repo, dit_path, dit_local = variant
-        te_repo, te_path, te_local = TE_MAP.get(TE_VARIANT, TE_MAP["INT8_CONVROT"])
+        te_repo, te_path, te_local = PH3_TE_MAP.get(PH3_TE_VARIANT, PH3_TE_MAP["INT8_CONVROT"])
+        vae_repo, vae_path, vae_local = PH3_VAE_MAP.get(PH3_VAE_VARIANT, PH3_VAE_MAP["INT8_CONVROT"])
 
         hf_download(dit_repo, dit_path, dit_local)
         hf_download(te_repo, te_path, te_local)
-        hf_download(
-            "Comfy-Org/MiniMax-H3-Image",
-            "vae/minimax_h3_image_vae_fp16.safetensors",
-            "vae/minimax_h3_image_vae_fp16.safetensors",
-        )
+        hf_download(vae_repo, vae_path, vae_local)
 
         if INCLUDE_QWEN_21:
             download_qwen21_models()

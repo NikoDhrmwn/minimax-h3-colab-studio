@@ -25,8 +25,8 @@ const state = {
   },
   presets: [],
   aspectRatios: {},
-  activeBundleId: 'minimax-h3-image',
-  activeFamily: 'minimax_h3',
+  activeBundleId: 'p-h3-image-w4a8',
+  activeFamily: 'p_h3_image',
   bundles: [],
   batchCount: 1,
   jobQueue: [],
@@ -297,8 +297,8 @@ function applyJobProgressUi(job) {
     if (ovPct) ovPct.textContent = '98%';
   } else if (stage === 'conditioning') {
     if (el['progress-bar-fill']) el['progress-bar-fill'].style.width = '18%';
-    const condText = state.activeFamily === 'minimax_h3'
-      ? 'ENCODING PROMPT // QWEN3-VL-32B'
+    const condText = (state.activeFamily === 'p_h3_image' || state.activeFamily === 'minimax_h3')
+      ? 'ENCODING PROMPT // QWEN3-VL-4B P-H3'
       : 'CONDITIONING // QWEN3-VL-8B GGUF';
     if (el['progress-stage-label']) el['progress-stage-label'].textContent = condText;
     if (window.studioViewportFX) window.studioViewportFX.setStage('conditioning', 0.18);
@@ -306,8 +306,8 @@ function applyJobProgressUi(job) {
     if (ovPct) ovPct.textContent = '18%';
   } else if (stage === 'vae_decode') {
     if (el['progress-bar-fill']) el['progress-bar-fill'].style.width = '92%';
-    const vaeText = state.activeFamily === 'minimax_h3'
-      ? 'DECODING // MINIMAX H3 VAE'
+    const vaeText = (state.activeFamily === 'p_h3_image' || state.activeFamily === 'minimax_h3')
+      ? 'DECODING // P-H3 IMAGE VAE'
       : 'DECODING // 64-CH RGBA LATENTS';
     if (el['progress-stage-label']) el['progress-stage-label'].textContent = vaeText;
     if (window.studioViewportFX) window.studioViewportFX.setStage('vae_decode', 0.92);
@@ -472,33 +472,33 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 function syncActiveFamilyUi(family, bundleId, modelLabel, applyFamilyDefaults = false) {
   const effFamily = family || 'qwen';
-  const effBundleId = bundleId || (effFamily === 'minimax_h3' ? 'minimax-h3-image' : 'qwen-image-21-turbo');
+  const effBundleId = bundleId || (effFamily === 'p_h3_image' ? 'p-h3-image-w4a8' : 'qwen-image-21-turbo');
   const changed = state.activeFamily !== effFamily || state.activeBundleId !== effBundleId;
 
   state.activeFamily = effFamily;
   state.activeBundleId = effBundleId;
 
-  const isMinimax = effFamily === 'minimax_h3';
-  const defaultSteps = isMinimax ? 6 : 8;
+  const isMinimax = effFamily === 'p_h3_image' || effFamily === 'minimax_h3';
+  const defaultSteps = 8;
 
   if (el['brand-title']) {
-    el['brand-title'].textContent = isMinimax ? 'MINIMAX H3 IMAGE' : 'QWEN-IMAGE 2.1';
+    el['brand-title'].textContent = isMinimax ? 'P-H3 IMAGE' : 'QWEN-IMAGE 2.1';
   }
   if (el['brand-badge']) {
     el['brand-badge'].textContent = isMinimax
-      ? (modelLabel ? modelLabel.replace('MiniMax H3 · ', 'PDD · ') : 'PDD · INT8')
-      : (modelLabel ? modelLabel.replace('Qwen 2.1 · ', 'Turbo · ') : 'Turbo · Q5_K_M');
+      ? (modelLabel ? modelLabel.replace('P-H3 · ', 'H3-Vid · ') : 'H3-Vid · W4A8')
+      : (modelLabel ? modelLabel.replace('Qwen 2.1 · ', 'Turbo · ') : 'Turbo · Q6_K');
   }
   if (el['brand-subtitle']) {
     const gpuShort = (state.gpuName || 'NVIDIA GPU').replace('NVIDIA ', '').replace('GeForce ', '');
     const vramStr = state.maxDim >= 4096 ? '4K READY' : '8GB STREAM';
     const driveTag = state.driveEnabled ? ' · DRIVE SYNC' : '';
     el['brand-subtitle'].textContent = isMinimax
-      ? `${gpuShort} · ${vramStr} · 6-STEP PDD${driveTag}`
+      ? `${gpuShort} · ${vramStr} · 8-STEP H3-VID${driveTag}`
       : `${gpuShort} · ${vramStr} · 8-STEP FLOW${driveTag}`;
   }
   if (el['turbo-lock-label']) {
-    el['turbo-lock-label'].textContent = isMinimax ? '6-Step PDD Sigmas' : '8-Step Turbo Sigmas';
+    el['turbo-lock-label'].textContent = isMinimax ? '8-Step P-H3 Sigmas' : '8-Step Turbo Sigmas';
   }
 
   if (el['input-steps'] && (!el['check-turbo-lock'] || el['check-turbo-lock'].checked)) {
@@ -1105,8 +1105,8 @@ const SECOND_ORDER_SOLVERS = new Set(['heun', 'dpm2', 'dpm++2s_a', 'res_2s']);
 
 function updateSolverSummary() {
   const isTurbo = el['check-turbo-lock'] ? el['check-turbo-lock'].checked : true;
-  const isMinimax = state.activeFamily === 'minimax_h3';
-  const defaultSteps = isMinimax ? 6 : 8;
+  const isMinimax = state.activeFamily === 'p_h3_image' || state.activeFamily === 'minimax_h3';
+  const defaultSteps = 8;
   const sampler = el['select-sampler']?.value || 'euler';
   const steps = isTurbo ? defaultSteps : (parseInt(el['input-steps']?.value) || defaultSteps);
   const cfg = parseFloat(el['input-cfg']?.value) || 1.0;
@@ -1612,10 +1612,10 @@ function handlePromptAtAutocomplete() {
   }
 
   const query = (match[2] || '').toLowerCase();
-  const isMinimax = state.activeFamily === 'minimax_h3';
+  const isMinimax = state.activeFamily === 'p_h3_image' || state.activeFamily === 'minimax_h3';
   const items = state.refImages.map((ref, idx) => ({
     tag: `@img${idx + 1}`,
-    label: isMinimax ? `Picture ${idx + 1}` : `<image${idx + 1}>`,
+    label: isMinimax ? `<Picture ${idx + 1}>` : `<image${idx + 1}>`,
     thumb: ref.dataUrl,
   })).filter(it => it.tag.toLowerCase().includes(query) || it.label.toLowerCase().includes(query));
 
@@ -1655,8 +1655,8 @@ function buildGenerationPayload() {
     return null;
   }
 
-  const isMinimax = state.activeFamily === 'minimax_h3';
-  const defaultDistilledSteps = isMinimax ? 6 : 8;
+  const isMinimax = state.activeFamily === 'p_h3_image' || state.activeFamily === 'minimax_h3';
+  const defaultDistilledSteps = 8;
   const isTurbo = el['check-turbo-lock'] ? el['check-turbo-lock'].checked : true;
   const chosenSampler = el['select-sampler']?.value || 'euler';
   const chosenScheduler = el['select-scheduler']?.value || 'discrete';
@@ -2477,9 +2477,9 @@ function renderModelsCatalog(catalog, activeDownload = {}) {
   const curDownloading = activeDownload?.is_downloading ? activeDownload.current_file : null;
 
   catalog.forEach(item => {
-    const isMinimax = item.family === 'minimax_h3';
+    const isMinimax = item.family === 'p_h3_image' || item.family === 'minimax_h3';
     const familyBadge = isMinimax
-      ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">MINIMAX H3</span>'
+      ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">P-H3 IMAGE</span>'
       : '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-800 text-zinc-300 border border-white/[0.08]">QWEN 2.1</span>';
 
     const row = document.createElement('div');

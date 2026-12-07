@@ -257,8 +257,8 @@ async def get_model_catalog():
 async def load_model(req: ModelLoadRequest):
     if req.bundle_id and req.bundle_id in MODEL_BUNDLES:
         bundle = MODEL_BUNDLES[req.bundle_id]
-    elif req.diffusion_model and ("minimax" in req.diffusion_model.lower()):
-        bundle = MODEL_BUNDLES["minimax-h3-image"]
+    elif req.diffusion_model and ("p-h3" in req.diffusion_model.lower() or "p-image" in req.diffusion_model.lower()):
+        bundle = MODEL_BUNDLES["p-h3-image-w4a8"]
     else:
         bundle = MODEL_BUNDLES["qwen-image-21-turbo"]
 
@@ -268,7 +268,7 @@ async def load_model(req: ModelLoadRequest):
     vision_name = req.llm_vision if req.llm_vision is not None else (bundle.get("llm_vision") if using_default_llm else None)
     conn_name = req.embeddings_connectors if req.embeddings_connectors is not None else (bundle.get("embeddings_connectors") if using_default_llm else None)
     vae_name = req.vae or bundle["vae"]
-    sigmas_preset = req.sigmas_preset or bundle.get("sigmas_preset") or ("qwen-image-2.1-turbo" if bundle["family"] != "minimax_h3" else None)
+    sigmas_preset = req.sigmas_preset or bundle.get("sigmas_preset")
 
     diff_path = MODELS_DIR / "diffusion_models" / diff_name
     llm_path = MODELS_DIR / "text_encoders" / llm_name
@@ -291,15 +291,15 @@ async def load_model(req: ModelLoadRequest):
         "--llm", str(llm_path),
         "--vae", str(vae_path),
     ]
-    if sigmas_preset and bundle["family"] != "minimax_h3":
+    if sigmas_preset:
         args.extend(["--sigmas", sigmas_preset])
     if vision_path and vision_path.exists():
         args.extend(["--llm_vision", str(vision_path)])
     if conn_path and conn_path.exists():
         args.extend(["--embeddings-connectors", str(conn_path)])
 
-    qtag = engine._extract_quant_tag(diff_name, "INT8" if bundle["family"] == "minimax_h3" else "Q5_K_M")
-    prefix_label = "MiniMax H3" if bundle["family"] == "minimax_h3" else "Qwen 2.1"
+    qtag = engine._extract_quant_tag(diff_name, "W4A8" if bundle["family"] == "p_h3_image" else "Q6_K")
+    prefix_label = "P-H3" if bundle["family"] == "p_h3_image" else "Qwen 2.1"
     short_label = f"{prefix_label} · {qtag}"
 
     engine.set_active_bundle(
@@ -542,12 +542,16 @@ def snap_to_32(dim: int, max_dim: int = 4096) -> int:
     return max(256, min(max_dim, round(dim / 32) * 32))
 
 
-def normalize_picture_refs(prompt: str, family: str = "minimax_h3") -> str:
+def normalize_picture_refs(prompt: str, family: str = "p_h3_image") -> str:
     """Normalizes @imgN / <Picture N> / Picture N to match the active engine family's vision tag."""
     if not prompt:
         return prompt
+    if family == "p_h3_image":
+        # VERSION_P_H3_IMAGE in sd.cpp conditioner.hpp:2767 prefixes vision slots with "<Picture N>: "
+        text = re.sub(r"@img(\d+)\b", r"<Picture \1>", prompt, flags=re.IGNORECASE)
+        text = re.sub(r"(?<!<)\bPicture\s+(\d+)\b(?!>)", r"<Picture \1>", text, flags=re.IGNORECASE)
+        return text
     if family == "minimax_h3":
-        # VERSION_MINIMAX_H3_IMAGE in sd.cpp conditioner.hpp:2765 prefixes vision slots with "Picture N: "
         text = re.sub(r"@img(\d+)\b", r"Picture \1", prompt, flags=re.IGNORECASE)
         text = re.sub(r"<\s*Picture\s+(\d+)\s*>", r"Picture \1", text, flags=re.IGNORECASE)
         return text
@@ -778,7 +782,7 @@ async def generate_image(req: GenerateRequest):
     w = snap_to_32(req.width, max_dim=max_canvas_dim)
     h = snap_to_32(req.height, max_dim=max_canvas_dim)
 
-    is_minimax = (engine.active_family == "minimax_h3")
+    is_minimax = (engine.active_family in ("p_h3_image", "minimax_h3"))
     if is_minimax and req.ref_images and min(w, h) < 1024:
         scale_1k = 1024.0 / float(min(w, h))
         w = snap_to_32(int(round(w * scale_1k)), max_dim=max_canvas_dim)
@@ -788,7 +792,7 @@ async def generate_image(req: GenerateRequest):
     actual_seed = req.seed if (req.seed is not None and req.seed >= 0) else random.randint(1, 2147483647)
     req.seed = actual_seed
     batch_count = max(1, min(16, int(req.batch_count or 1)))
-    eff_prompt = normalize_picture_refs(req.prompt, family=("minimax_h3" if is_minimax else "qwen"))
+    eff_prompt = normalize_picture_refs(req.prompt, family=engine.active_family)
 
     # Build native /sdcpp/v1/img_gen payload
     payload: Dict[str, Any] = {
@@ -806,7 +810,7 @@ async def generate_image(req: GenerateRequest):
     }
 
     active_sigmas = list(OFFICIAL_MINIMAX_H3_SIGMAS) if is_minimax else list(OFFICIAL_TURBO_SIGMAS)
-    active_default_steps = 6 if is_minimax else 8
+    active_default_steps = 8
 
     # Reference images & hardware-aware resolution cap
     capped_refs: List[str] = []
@@ -1630,7 +1634,7 @@ async def standalone_adetailer(req: StandaloneAdetailerRequest):
             eff_cap = req.ref_max_dim if req.ref_max_dim is not None else 1280
             capped_refs = [resize_reference_image_b64(r, eff_cap) for r in req.ref_images]
 
-        eff_ad_prompt = normalize_picture_refs(req.prompt or "", family=("minimax_h3" if engine.active_family == "minimax_h3" else "qwen"))
+        eff_ad_prompt = normalize_picture_refs(req.prompt or "", family=engine.active_family)
         ad_cfg = {
             "enabled": True,
             "detector": req.detector or "face_yolov8n",
